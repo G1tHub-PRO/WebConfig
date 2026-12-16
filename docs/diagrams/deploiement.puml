@@ -1,0 +1,34 @@
+@startuml deploiement
+!include _style.iuml
+title Diagramme de déploiement — WebConfig
+left to right direction
+
+actor "Utilisateur" as user
+
+node "Poste client" as pc {
+  component "Navigateur web" as nav
+}
+
+node "Serveur Web\n(Node.js)" as web {
+  component "Interface web\n(pages HTML/JS)" as ui
+}
+
+node "Serveur API\n(Node.js)" as api {
+  component "API REST" as rest
+  component "Client SSH" as ssh
+}
+
+node "Switch Cisco 2960 n°1" as sw1 {
+  component "IOS" as ios1
+}
+node "Switch Cisco 2960 n°2" as sw2 {
+  component "IOS" as ios2
+}
+
+user --> nav
+nav --> ui : HTTP
+ui --> rest : HTTP / JSON
+rest --> ssh
+ssh --> ios1 : SSH
+ssh --> ios2 : SSH
+@enduml

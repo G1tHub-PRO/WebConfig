@@ -1,0 +1,31 @@
+@startuml sequence-creer-vlan
+!include _style.iuml
+title Diagramme de séquence — Créer un VLAN
+autonumber
+
+actor "Administrateur" as admin
+participant "Navigateur" as nav
+participant "Serveur Web\n(Node.js)" as web
+participant "Serveur API\n(Node.js)" as api
+participant "Switch\nCisco 2960" as sw
+
+admin -> nav : Saisit le n° et le nom du VLAN
+nav -> web : Envoie le formulaire
+web -> api : Demande de création du VLAN\n(switch, id, nom)
+api -> api : Vérifie les données\n(id entre 1 et 4094)
+api -> sw : Ouvre une session SSH
+activate sw
+api -> sw : configure terminal\nvlan <id>\nname <nom>\nend
+sw --> api : Résultat des commandes
+api -> sw : Ferme la session SSH
+deactivate sw
+
+alt Succès
+  api --> web : VLAN créé
+  web --> nav : Message de confirmation
+else Erreur (SSH ou commande refusée)
+  api --> web : Message d'erreur
+  web --> nav : Affiche l'erreur
+end
+nav --> admin : Affiche le résultat
+@enduml
