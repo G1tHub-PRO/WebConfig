@@ -33,8 +33,9 @@ ssh --> ios1 : SSH v2 (port 22)\nutilisateur api-admin
 ssh --> ios2 : SSH v2 (port 22)
 
 note as N1
-  ACL-SSH-API : SSH accepté
-  uniquement depuis 172.20.220.10
+  SSH ouvert à tout le réseau
+  (pas de filtrage par IP)
+  Blocage après 5 essais ratés
   Passerelle : 172.20.1.1
 end note
 sw2 -[hidden]- N1

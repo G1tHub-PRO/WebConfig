@@ -6,7 +6,7 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 
 | Partie | État | Où |
 |---|---|---|
-| Configuration de base des switchs (SSH, VLAN 99, ACL) | ✅ Prête | [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) |
+| Configuration de base des switchs (SSH, VLAN 99) | ✅ Prête | [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) |
 | Serveur API Node.js (6 API + simulateur de switch + tests) | ✅ Prêt | [`api/`](api/) |
 | Serveur Web Node.js (interface utilisateur) | 🚧 À faire | |
 
@@ -130,7 +130,7 @@ _À venir._
 
 - **Mots de passe** : uniquement dans `api/.env`, qui est ignoré par Git. Ne jamais commiter de vrai mot de passe, ni dans le `.env` ni dans la config des switchs.
 - **Clé d'API** : partagée entre le serveur web et le serveur API (en-tête `X-API-Key`).
-- **SSH restreint** : sur chaque switch, l'ACL `ACL-SSH-API` n'autorise le SSH que depuis le serveur API (`172.20.220.10`).
+- **Accès SSH aux switchs** : pas de filtrage par IP, n'importe quel PC du réseau peut se connecter en SSH avec le compte `api-admin`. La sécurité repose donc sur un **mot de passe fort** pour `api-admin` et sur le blocage après 5 essais ratés (`login block-for 120 attempts 5 within 60`).
 - **Pas d'injection de commandes** : toutes les valeurs reçues sont vérifiées avant d'être envoyées au switch.
 - **Ports et VLAN protégés** : l'API refuse de toucher à `Fa0/24` (lien vers le serveur API), `Gi0/1` (uplink) et aux VLAN 1 et 99 (management), pour ne pas couper son propre accès.
 
