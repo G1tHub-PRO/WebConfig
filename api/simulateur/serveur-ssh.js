@@ -24,7 +24,7 @@ function egaux(a, b) {
  * Démarre un faux switch SSH.
  * @returns {Promise<{ serveur, port: number, sw: FauxSwitch }>}
  */
-export function demarrerSimulateur({ port = 2222, hote = '127.0.0.1', utilisateur, motDePasse, nom = 'SW1' }) {
+export function demarrerSimulateur({ port = 2222, hote = '127.0.0.1', utilisateur, motDePasse, nom = 'SW1', algorithmes }) {
   // Clé d'hôte générée à chaque démarrage (pas de fichier à gérer)
   const { privateKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -33,7 +33,9 @@ export function demarrerSimulateur({ port = 2222, hote = '127.0.0.1', utilisateu
   });
   const sw = new FauxSwitch(nom);
 
-  const serveur = new Server({ hostKeys: [privateKey] }, (client) => {
+  // "algorithmes" (facultatif) limite le serveur à certains algorithmes SSH,
+  // par exemple pour imiter les seuls algorithmes anciens d'un vrai 2960.
+  const serveur = new Server({ hostKeys: [privateKey], algorithms: algorithmes }, (client) => {
     client.on('authentication', (ctx) => {
       if (ctx.method === 'password' && egaux(ctx.username, utilisateur) && egaux(ctx.password, motDePasse)) {
         ctx.accept();
