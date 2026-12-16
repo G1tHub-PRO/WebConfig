@@ -67,7 +67,7 @@ export function executerSsh(sw, commandes, ssh) {
       client.shell({ term: 'vt100', cols: 511, rows: 24 }, (err, flux) => {
         if (err) return finir(new ErreurSsh(`${sw.nom} : impossible d'ouvrir un shell (${err.message})`));
         flux.on('close', () => finir(new ErreurSsh(`${sw.nom} : session fermée pendant l'envoi des commandes`)));
-        dialoguer(flux, commandes, { delaiMs: ssh.delaiMs })
+        dialoguer(flux, commandes, { delaiMs: ssh.delaiMs, debug: ssh.debug })
           .then((resultats) => {
             flux.end('exit\n');
             finir(null, resultats);

@@ -63,6 +63,8 @@ export function lireConfig(env = process.env) {
       utilisateur: env.SSH_UTILISATEUR,
       port: Number(env.SSH_PORT ?? 22),
       delaiMs: Number(env.SSH_DELAI_MS ?? 15000),
+      // DEBUG_SSH=1 : affiche dans le terminal tout ce que les switchs envoient
+      debug: env.DEBUG_SSH === '1',
       // Mot de passe propre à un switch (SSH_MOT_DE_PASSE_SW2) ou mot de passe commun
       motDePasse: (nomSwitch) => env[`SSH_MOT_DE_PASSE_${nomSwitch}`] ?? env.SSH_MOT_DE_PASSE,
     },
