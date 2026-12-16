@@ -1,0 +1,270 @@
+// Dessin d'un switch dans la baie : la façade d'un 2960 Plus 24 ports
+// (24 ports FastEthernet sur deux rangées, 2 uplinks Gigabit, port console)
+// et les cordons branchés, dans la couleur de leur VLAN.
+//
+// Rangées comme sur le vrai switch : ports impairs en haut, pairs en bas.
+// Les cordons de la rangée du haut partent vers le passe-câbles du haut,
+// ceux du bas vers le passe-câbles du bas : ils ne cachent jamais un port.
+
+import { el, svg } from './dom.js';
+import { etatLed, expliquerLed, MODES } from './leds.js';
+import { couleurVlan } from './couleurs.js';
+
+export const PORTS_FA = Array.from({ length: 24 }, (_, i) => `Fa0/${i + 1}`);
+export const PORTS_GI = ['Gi0/1', 'Gi0/2'];
+
+/** Bouton d'un port RJ45. haut = rangée du haut (clip du connecteur vers le haut). */
+function boutonPort(nom, haut, actions) {
+  const numero = nom.split('/')[1];
+  return el(
+    'button',
+    {
+      type: 'button',
+      class: `port ${haut ? 'port--haut' : 'port--bas'}`,
+      'data-port': nom,
+      'aria-label': `Port ${nom}`,
+      onclick: () => actions.choisirPort(nom),
+    },
+    el('span', { class: 'port__numero', 'aria-hidden': 'true' }, numero),
+    el('span', { class: 'port__trou', 'aria-hidden': 'true' }),
+    el('span', { class: 'led led--port', 'aria-hidden': 'true' }),
+  );
+}
+
+/** Crée l'unité 1U d'un switch (sans données : elles arrivent avec mettreAJour). */
+export function creerUnite(sw, actionsBaie) {
+  // Les ports de cette unité savent à quel switch ils appartiennent
+  const actions = { ...actionsBaie, choisirPort: (port) => actionsBaie.choisirPort(sw.nom, port) };
+  // 24 ports en 12 colonnes, groupées par 6 comme sur la façade
+  const groupes = [0, 1].map((g) =>
+    el(
+      'div',
+      { class: 'groupe-ports' },
+      Array.from({ length: 6 }, (_, c) => {
+        const col = g * 6 + c; // 0..11
+        return el(
+          'div',
+          { class: 'colonne-ports' },
+          boutonPort(`Fa0/${col * 2 + 1}`, true, actions),
+          boutonPort(`Fa0/${col * 2 + 2}`, false, actions),
+        );
+      }),
+    ),
+  );
+
+  // Uplinks double usage : RJ45 cuivre + cage SFP pour la fibre
+  const uplinks = PORTS_GI.map((nom) =>
+    el(
+      'div',
+      { class: 'uplink' },
+      boutonPort(nom, true, actions),
+      el('span', { class: 'sfp', 'data-sfp': nom, 'aria-hidden': 'true' }),
+    ),
+  );
+
+  const facade = el(
+    'div',
+    { class: 'facade' },
+    el('div', { class: 'oreille' }, el('span', { class: 'trou-vis' }), el('span', { class: 'trou-vis' })),
+    el(
+      'div',
+      { class: 'zone-systeme' },
+      // L'étiquette collée par le technicien avec le nom du switch
+      el('button', { type: 'button', class: 'ruban ruban--nom', onclick: () => actions.choisirSwitch(sw.nom) }, sw.nom),
+      el('span', { class: 'serigraphie serigraphie--modele', 'data-modele': '' }, '—'),
+      el(
+        'div',
+        { class: 'leds-systeme' },
+        el('span', { class: 'temoin' }, el('span', { class: 'led', 'data-led': 'SYST' }), 'SYST'),
+        el('span', { class: 'temoin' }, el('span', { class: 'led', 'data-led': 'RPS' }), 'RPS'),
+        MODES.map((m) =>
+          el('span', { class: 'temoin' }, el('span', { class: 'led', 'data-led-mode': m }), m),
+        ),
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'bouton-mode',
+            title: 'Change ce que montrent les LED de port (STAT, DUPLX, SPEED)',
+            onclick: () => actions.changerModeLed(),
+          },
+          'MODE',
+        ),
+      ),
+    ),
+    el('div', { class: 'bloc-ports' }, groupes),
+    el('div', { class: 'bloc-uplinks' }, uplinks),
+    el(
+      'button',
+      {
+        type: 'button',
+        class: 'port-console',
+        title: 'Ouvrir la running-config',
+        onclick: () => actions.ouvrirConsole(sw.nom),
+      },
+      el('span', { class: 'port__trou', 'aria-hidden': 'true' }),
+      'CONSOLE',
+    ),
+    el('div', { class: 'oreille' }, el('span', { class: 'trou-vis' }), el('span', { class: 'trou-vis' })),
+  );
+
+  return el(
+    'article',
+    { class: 'unite', 'data-switch': sw.nom, 'aria-label': `Switch ${sw.nom} (${sw.ip})` },
+    el('div', { class: 'passe-cables passe-cables--haut' }),
+    facade,
+    el('div', { class: 'passe-cables passe-cables--bas' }),
+    el(
+      'p',
+      { class: 'unite__legende' },
+      el('span', { class: 'unite__ip' }, sw.ip),
+      sw.description ? ` · ${sw.description}` : '',
+      el('span', { class: 'unite__etat', 'data-etat': '' }),
+    ),
+    svg('svg', { class: 'cordons', 'aria-hidden': 'true' }),
+  );
+}
+
+/** Applique l'état d'une LED (classes + durée de clignotement en variable CSS). */
+function allumer(led, { couleur, duree }) {
+  led.classList.remove('led--verte', 'led--orange', 'led--alternee', 'led--clignote');
+  if (couleur !== 'eteinte') led.classList.add(`led--${couleur}`);
+  if (duree) {
+    led.classList.add('led--clignote');
+    led.style.setProperty('--duree', `${duree}s`);
+  }
+}
+
+/**
+ * Met à jour une unité avec les dernières données.
+ * @param {HTMLElement} unite
+ * @param {object} etat  { ports: Map, infos, modeLed, portChoisi, actif, occupe, enErreur }
+ */
+export function mettreAJour(unite, etat) {
+  const { ports, infos, modeLed, portChoisi, actif, occupe, enErreur } = etat;
+  unite.classList.toggle('unite--active', actif);
+
+  unite.querySelector('[data-modele]').textContent = infos?.modele ?? 'WS-C2960+24TC-L';
+
+  // LED SYST : clignote pendant qu'on dialogue en SSH, orange si la dernière requête a échoué
+  const syst = unite.querySelector('[data-led="SYST"]');
+  if (occupe) allumer(syst, { couleur: 'verte', duree: 0.35 });
+  else if (enErreur) allumer(syst, { couleur: 'orange', duree: null });
+  else allumer(syst, { couleur: ports ? 'verte' : 'eteinte', duree: null });
+
+  for (const m of MODES) {
+    allumer(unite.querySelector(`[data-led-mode="${m}"]`), {
+      couleur: actif && ports && m === modeLed ? 'verte' : 'eteinte',
+      duree: null,
+    });
+  }
+
+  for (const bouton of unite.querySelectorAll('.port[data-port]')) {
+    const nom = bouton.dataset.port;
+    const port = ports?.get(nom);
+    allumer(bouton.querySelector('.led'), etatLed(port, modeLed));
+    bouton.classList.toggle('port--choisi', actif && nom === portChoisi);
+    bouton.classList.toggle('port--coupe', port?.statut === 'disabled');
+    // Petite marque de couleur sous le numéro : le VLAN du port, même sans câble
+    const vlan = port?.vlan;
+    bouton.style.setProperty('--vlan', vlan === 'trunk' ? '#e4e4dc' : couleurVlan(vlan).hex);
+    bouton.classList.toggle('port--trunk', vlan === 'trunk');
+    bouton.title = port
+      ? `${nom}${port.description ? ` · ${port.description}` : ''}\n${vlan === 'trunk' ? 'trunk' : `VLAN ${vlan}`} · ${expliquerLed(port, modeLed)}`
+      : nom;
+  }
+
+  const texteEtat = unite.querySelector('[data-etat]');
+  texteEtat.textContent = occupe ? ' · lecture en SSH…' : enErreur ? ` · ${enErreur}` : '';
+
+  dessinerCordons(unite, ports);
+}
+
+/**
+ * Dessine les cordons : du connecteur jusqu'au bord de la baie, en passant
+ * par le passe-câbles. Chaque cordon a son "couloir" pour ne pas croiser les autres.
+ */
+export function dessinerCordons(unite, ports) {
+  const calque = unite.querySelector('svg.cordons');
+  calque.replaceChildren();
+  if (!ports) return;
+
+  const boite = unite.getBoundingClientRect();
+  calque.setAttribute('viewBox', `0 0 ${boite.width} ${boite.height}`);
+  calque.setAttribute('width', boite.width);
+  calque.setAttribute('height', boite.height);
+  const facade = unite.querySelector('.facade').getBoundingClientRect();
+  const yHautFacade = facade.top - boite.top;
+  const yBasFacade = facade.bottom - boite.top;
+
+  // Ports reliés, avec la position de leur connecteur
+  const relies = [];
+  for (const bouton of unite.querySelectorAll('.port[data-port]')) {
+    const port = ports.get(bouton.dataset.port);
+    if (port?.statut !== 'connected') continue;
+    const trou = bouton.querySelector('.port__trou').getBoundingClientRect();
+    relies.push({
+      port,
+      haut: bouton.classList.contains('port--haut'),
+      x: trou.left - boite.left + trou.width / 2,
+      y: trou.top - boite.top + trou.height / 2,
+      largeur: trou.width,
+      hauteur: trou.height,
+    });
+  }
+
+  const ECART = 5; // distance entre deux couloirs
+  for (const haut of [true, false]) {
+    const rangee = relies.filter((c) => c.haut === haut);
+    // Les cordons vont vers le bord le plus proche
+    const versGauche = rangee.filter((c) => c.x < boite.width / 2).sort((a, b) => a.x - b.x);
+    const versDroite = rangee.filter((c) => c.x >= boite.width / 2).sort((a, b) => b.x - a.x);
+    for (const [groupe, xBord] of [[versGauche, -4], [versDroite, boite.width + 4]]) {
+      groupe.forEach((c, i) => {
+        // Le cordon le plus proche du bord prend le couloir le plus près de la façade
+        const yCouloir = haut ? yHautFacade - 10 - i * ECART : yBasFacade + 10 + i * ECART;
+        calque.append(cordon(c, yCouloir, xBord, haut));
+      });
+    }
+  }
+}
+
+/** Un cordon : la fiche RJ45 (manchon coloré) puis le câble arrondi. */
+function cordon(c, yCouloir, xBord, haut) {
+  const trunk = c.port.vlan === 'trunk';
+  const couleur = trunk ? '#e4e4dc' : couleurVlan(c.port.vlan).hex;
+  const sens = haut ? -1 : 1;
+  const rayon = Math.min(14, Math.abs(yCouloir - c.y) - 4);
+  const versDroite = xBord > c.x;
+  const xCourbe = c.x + (versDroite ? rayon : -rayon);
+  // Chemin : descente/montée verticale, quart de cercle, puis horizontale jusqu'au bord
+  const d = [
+    `M ${c.x} ${c.y}`,
+    `L ${c.x} ${yCouloir - sens * rayon}`,
+    `Q ${c.x} ${yCouloir} ${xCourbe} ${yCouloir}`,
+    `L ${xBord} ${yCouloir}`,
+  ].join(' ');
+
+  const groupe = svg('g', { class: 'cordon', 'data-cordon': c.port.port });
+  groupe.append(
+    svg('path', { d, class: 'cordon__ombre' }),
+    svg('path', { d, class: 'cordon__gaine', stroke: couleur }),
+  );
+  // Trunk : liseré noir pointillé, pour le distinguer d'un port d'accès
+  if (trunk) groupe.append(svg('path', { d, class: 'cordon__rayure' }));
+  // Le manchon de la fiche, qui sort du port
+  const l = c.largeur * 0.7;
+  const h = c.hauteur * 0.8;
+  groupe.append(
+    svg('rect', {
+      x: c.x - l / 2,
+      y: haut ? c.y - h * 0.75 : c.y - h * 0.25,
+      width: l,
+      height: h,
+      rx: 1.5,
+      class: 'cordon__manchon',
+      fill: couleur,
+    }),
+  );
+  return groupe;
+}
