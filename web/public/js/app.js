@@ -8,8 +8,11 @@ import { creerUnite, dessinerCordons, mettreAJour } from './facade.js';
 import { fichePort, ficheSwitch } from './fiche.js';
 import { MODES } from './leds.js';
 import * as journal from './journal.js';
+import { maintenirPourConfirmer } from './interactions.js';
+import { brancherRecherche } from './recherche.js';
 
 const RELECTURE_MS = 30_000; // relecture automatique des ports du switch choisi
+let recherche = null; // recherche de port (branchée au démarrage)
 
 const etat = {
   switchs: [], // [{ nom, ip, description }]
@@ -18,6 +21,7 @@ const etat = {
   portChoisi: null,
   modeLed: 'STAT',
   nonSauve: new Map(), // nom -> nombre de modifications depuis le dernier write memory
+  succes: null, // { sw, port, quand } : dernier réglage de port réussi (bouton "Appliqué")
 };
 
 const $ = (id) => document.getElementById(id);
@@ -123,6 +127,7 @@ async function appliquerPort(reglages) {
   const nom = etat.actif;
   const reponse = await avecSsh(nom, () => api.configurerPort(nom, reglages));
   compterModification(nom);
+  etat.succes = { sw: nom, port: reponse.interface, quand: Date.now() };
   // On garde les commandes entre "interface ..." et "end" pour le journal
   journal.notif('PORT', 'CONFIG', `${nom} ${reponse.interface} : ${reponse.commandes.slice(2, -1).join(' ; ')}`);
   await chargerSwitch(nom);
@@ -250,7 +255,10 @@ function afficher() {
   // Fiche
   const fiche = $('fiche');
   const port = etat.portChoisi && d?.ports?.get(etat.portChoisi);
-  const cle = port ? `port:${sw.nom}:${port.port}:${JSON.stringify(port)}:${d.infos?.vlans?.length}` : `sw:${sw?.nom}:${!!d?.infos}:${!!d?.ports}`;
+  const enLecture = d ? d.occupe > 0 : false;
+  const cle = port
+    ? `port:${sw.nom}:${port.port}:${JSON.stringify(port)}:${d.infos?.vlans?.length}`
+    : `sw:${sw?.nom}:${!!d?.infos}:${!!d?.ports}:${enLecture && !d?.infos}`;
   // On ne redessine la fiche que si son contenu change (sinon on perdrait la saisie en cours)
   if (fiche.dataset.cle !== cle) {
     fiche.dataset.cle = cle;
@@ -262,19 +270,39 @@ function afficher() {
             afficher();
           },
           appliquer: appliquerPort,
+          // Réglage réussi il y a moins de 3 s sur ce port : le bouton s'affiche "Appliqué"
+          succesRecent:
+            etat.succes?.sw === sw.nom && etat.succes.port === port.port && Date.now() - etat.succes.quand < 3000,
         }),
       );
     } else if (sw) {
-      fiche.replaceChildren(ficheSwitch(sw, d.infos, d.ports));
+      fiche.replaceChildren(ficheSwitch(sw, d.infos, d.ports, enLecture));
     }
   }
 
   afficherBobines(d);
+  recherche?.filtrer(); // garde les ports trouvés à jour après une relecture
 }
 
 /** Les VLAN du switch choisi, chacun avec sa couleur de cordon. */
 function afficherBobines(d) {
   const liste = $('liste-bobines');
+  // Pendant la première lecture : trois bobines "squelette"
+  if (!d?.infos && d?.occupe > 0) {
+    if (liste.dataset.cle === 'squelette') return;
+    liste.dataset.cle = 'squelette';
+    liste.replaceChildren(
+      ...[9, 6, 11].map((largeur) =>
+        el(
+          'li',
+          { class: 'bobine bobine--squelette', 'aria-hidden': 'true' },
+          el('span', { class: 'bobine__id squelette', style: { width: '2ch' } }),
+          el('span', { class: 'bobine__nom squelette', style: { width: `${largeur}ch` } }),
+        ),
+      ),
+    );
+    return;
+  }
   // Les VLAN 1002 à 1005 (fddi, token-ring) sont réservés par Cisco : on ne les montre pas
   const vlans = (d?.infos?.vlans ?? []).filter((v) => v.id < 1002);
   const cle = JSON.stringify(vlans);
@@ -300,7 +328,8 @@ function afficherBobines(d) {
 // ------------------------------------------------------------------------
 
 async function demarrer() {
-  $('bouton-sauver').addEventListener('click', sauvegarder);
+  // write memory : il faut maintenir le bouton (pas de sauvegarde par un clic de travers)
+  maintenirPourConfirmer($('bouton-sauver'), { duree: 1000, action: sauvegarder });
   $('bouton-relire').addEventListener('click', () => etat.actif && chargerSwitch(etat.actif));
   $('form-vlan').addEventListener('submit', creerVlan);
   $('console-fermer').addEventListener('click', () => $('console').close());
@@ -326,6 +355,12 @@ async function demarrer() {
   $('switchs').replaceChildren(...etat.switchs.map((sw) => creerUnite(sw, actions)));
   journal.info('WEB', 'DEMARRAGE', `${etat.switchs.length} switch(s) dans la baie`);
   if (etat.switchs.length) actions.choisirSwitch(etat.switchs[0].nom);
+
+  // Recherche d'un port (numéro, description ou VLAN) dans l'en-tête
+  recherche = brancherRecherche({
+    switchs: () => etat.switchs.map((sw) => ({ nom: sw.nom, ports: donneesDe(sw.nom).ports })),
+    choisir: (nomSwitch, nomPort) => actions.choisirPort(nomSwitch, nomPort),
+  });
 
   // Relecture régulière des ports du switch choisi (si l'onglet est visible)
   setInterval(() => {

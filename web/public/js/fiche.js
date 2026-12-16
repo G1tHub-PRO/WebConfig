@@ -5,6 +5,7 @@
 
 import { el } from './dom.js';
 import { couleurVlan, texteSur } from './couleurs.js';
+import { maintenirPourConfirmer } from './interactions.js';
 
 /** 815000 -> "815 kb/s" */
 export function debit(bps) {
@@ -20,11 +21,20 @@ const nombre = (n) => (n === null || n === undefined ? '—' : n.toLocaleString(
 /** Ligne "clé : valeur" d'une étiquette. */
 const ligne = (cle, valeur) => [el('dt', null, cle), el('dd', null, valeur ?? '—')];
 
+/** Ligne en attente : une barre grise qui ondule pendant la lecture en SSH (squelette). */
+const ligneSquelette = (cle, largeur) => [
+  el('dt', null, cle),
+  el('dd', null, el('span', { class: 'squelette', style: { width: `${largeur}ch` }, 'aria-hidden': 'true' })),
+];
+
 // ------------------------------------------------------------------------
 // Identité du switch
 // ------------------------------------------------------------------------
 
-export function ficheSwitch(sw, infos, ports) {
+/**
+ * @param {boolean} enLecture  true pendant la lecture en SSH : on affiche un squelette
+ */
+export function ficheSwitch(sw, infos, ports, enLecture = false) {
   const relies = ports ? [...ports.values()].filter((p) => p.statut === 'connected').length : null;
   const ipGestion = infos?.interfaces?.find((i) => i.ip)?.ip;
   return el(
@@ -35,20 +45,32 @@ export function ficheSwitch(sw, infos, ports) {
     el(
       'p',
       { class: 'fiche__resume' },
-      relies === null ? 'Ports pas encore lus.' : `${relies} port(s) reliés sur 26. Cliquer un port pour le voir et le régler.`,
+      relies !== null
+        ? `${relies} port(s) reliés sur 26. Cliquer un port pour le voir et le régler.`
+        : enLecture
+          ? 'Lecture du switch en SSH…'
+          : 'Ports pas encore lus.',
     ),
     // L'étiquette signalétique, comme celle collée sous le switch
-    el(
-      'dl',
-      { class: 'signaletique' },
-      ligne('Modèle', infos?.modele),
-      ligne('IOS', infos?.versionIos),
-      ligne('Image', infos?.image),
-      ligne('N° de série', infos?.numeroSerie),
-      ligne('MAC', infos?.adresseMac),
-      ligne('IP de gestion', ipGestion ?? sw.ip),
-      ligne('Allumé depuis', infos?.uptime),
-    ),
+    !infos && enLecture
+      ? el(
+          'dl',
+          { class: 'signaletique', 'aria-busy': 'true' },
+          [['Modèle', 15], ['IOS', 11], ['Image', 34], ['N° de série', 11], ['MAC', 17], ['IP de gestion', 13], ['Allumé depuis', 26]].map(
+            ([cle, largeur]) => ligneSquelette(cle, largeur),
+          ),
+        )
+      : el(
+          'dl',
+          { class: 'signaletique' },
+          ligne('Modèle', infos?.modele),
+          ligne('IOS', infos?.versionIos),
+          ligne('Image', infos?.image),
+          ligne('N° de série', infos?.numeroSerie),
+          ligne('MAC', infos?.adresseMac),
+          ligne('IP de gestion', ipGestion ?? sw.ip),
+          ligne('Allumé depuis', infos?.uptime),
+        ),
   );
 }
 
@@ -195,6 +217,8 @@ function formulairePort(p, vlans, actions) {
   );
 
   const apercu = el('pre', { class: 'apercu', 'aria-label': 'Commandes IOS envoyées' });
+  const texteActif = el('span', { class: 'interrupteur__texte' });
+  const bouton = el('button', { type: 'submit', class: 'bouton bouton--fort bouton--morphe' }, 'Appliquer');
   const message = el('p', { class: 'form-message', role: 'status' });
 
   const form = el(
@@ -205,8 +229,13 @@ function formulairePort(p, vlans, actions) {
       'fieldset',
       { class: 'interrupteur-mode' },
       el('legend', null, 'Mode'),
-      el('label', null, el('input', { type: 'radio', name: 'mode', value: 'access', checked: !trunk }), 'access'),
-      el('label', null, el('input', { type: 'radio', name: 'mode', value: 'trunk', checked: trunk }), 'trunk'),
+      // Sélecteur à curseur : le curseur glisse sous l'option choisie (CSS)
+      el(
+        'div',
+        { class: 'segmente' },
+        el('label', null, el('input', { type: 'radio', name: 'mode', value: 'access', checked: !trunk }), 'access'),
+        el('label', null, el('input', { type: 'radio', name: 'mode', value: 'trunk', checked: trunk }), 'trunk'),
+      ),
     ),
     choixVlan,
     choixTrunk,
@@ -224,15 +253,17 @@ function formulairePort(p, vlans, actions) {
         placeholder: 'ex. PC salle 12',
       }),
     ),
+    // Interrupteur : le bouton s'étire quand on appuie (CSS)
     el(
       'label',
-      { class: 'case case--grande' },
-      el('input', { type: 'checkbox', name: 'active', checked: p.statut !== 'disabled' }),
-      'Port activé (no shutdown)',
+      { class: 'interrupteur' },
+      el('input', { type: 'checkbox', role: 'switch', name: 'active', checked: p.statut !== 'disabled' }),
+      el('span', { class: 'interrupteur__piste', 'aria-hidden': 'true' }),
+      texteActif,
     ),
     el('p', { class: 'apercu__titre' }, 'Ce qui sera tapé sur le switch :'),
     apercu,
-    el('div', { class: 'form-port__boutons' }, el('button', { type: 'submit', class: 'bouton bouton--fort' }, 'Appliquer')),
+    el('div', { class: 'form-port__boutons' }, bouton),
     message,
   );
 
@@ -255,31 +286,56 @@ function formulairePort(p, vlans, actions) {
     return r;
   }
 
+  /** Couper un port demande de maintenir le bouton (on peut couper un PC, une imprimante...). */
+  const coupeLePort = () => lire().active === false;
+
   function rafraichir() {
-    const mode = new FormData(form).get('mode');
+    const donnees = new FormData(form);
+    const mode = donnees.get('mode');
     choixVlan.hidden = mode !== 'access';
     choixTrunk.hidden = mode !== 'trunk';
+    texteActif.textContent = donnees.get('active') === 'on' ? 'Port activé (no shutdown)' : 'Port coupé (shutdown)';
     apercu.textContent = apercuCommandes(p.port, lire());
+    if (!bouton.dataset.etat) bouton.textContent = coupeLePort() ? 'Maintenir pour couper le port' : 'Appliquer';
   }
+
+  /** Le bouton change de forme : Appliquer -> Envoi au switch -> Appliqué. */
+  function etatBouton(etat) {
+    bouton.dataset.etat = etat;
+    if (etat === 'envoi') bouton.textContent = 'Envoi au switch';
+    if (etat === 'ok') bouton.textContent = '✓ Appliqué';
+    if (etat === '') {
+      delete bouton.dataset.etat;
+      rafraichir();
+    }
+  }
+
+  maintenirPourConfirmer(bouton, { duree: 1200, quand: coupeLePort, action: () => form.requestSubmit() });
 
   form.addEventListener('input', rafraichir);
   form.addEventListener('change', rafraichir);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const bouton = form.querySelector('button[type="submit"]');
     bouton.disabled = true;
     message.className = 'form-message';
-    message.textContent = 'Envoi au switch…';
+    message.textContent = '';
+    etatBouton('envoi');
     try {
+      // En cas de succès, la fiche est redessinée avec les nouvelles valeurs
+      // (et le bouton y apparaît en état "Appliqué", voir succesRecent)
       await actions.appliquer(lire());
-      message.textContent = '';
     } catch (err) {
       message.className = 'form-message form-message--erreur';
       message.textContent = err.message;
+      etatBouton('');
     } finally {
       bouton.disabled = false;
     }
   });
   rafraichir();
+  if (actions.succesRecent) {
+    etatBouton('ok');
+    setTimeout(() => etatBouton(''), 1800);
+  }
   return form;
 }
