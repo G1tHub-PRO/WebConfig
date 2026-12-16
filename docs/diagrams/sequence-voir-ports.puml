@@ -1,0 +1,27 @@
+@startuml sequence-voir-ports
+!include _style.iuml
+title Diagramme de séquence — Vitesse et utilisation des ports
+autonumber
+
+actor "Administrateur" as admin
+participant "Navigateur" as nav
+participant "Serveur Web\n172.20.220.20" as web
+participant "Serveur API\n172.20.220.10" as api
+participant "Switch SW1\n172.20.220.11" as sw
+
+admin -> nav : Ouvre l'état des ports de SW1
+nav -> web : Requête de la page
+web -> api : GET /api/switchs/SW1/ports\n(?interface=Fa0/1 pour un seul port)
+api -> sw : Ouvre une session SSH
+activate sw
+api -> sw : show interfaces status
+sw --> api : Statut, VLAN, duplex, vitesse
+api -> sw : show interfaces
+sw --> api : Débits sur 5 min, charge, erreurs
+api -> sw : Ferme la session SSH
+deactivate sw
+api -> api : Analyse les sorties et calcule\nl'utilisation (débit / vitesse du port)
+api --> web : 200 + un objet JSON par port
+web --> nav : Tableau des ports
+nav --> admin : Affiche vitesse, débit,\nutilisation et erreurs
+@enduml

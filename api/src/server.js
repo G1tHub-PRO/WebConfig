@@ -1,0 +1,25 @@
+// Point d'entrée : lit le .env, prépare la connexion SSH et lance le serveur.
+//   npm start
+
+import 'dotenv/config';
+import { creerApp } from './app.js';
+import { lireConfig } from './config.js';
+import { executerSsh } from './ssh/connexion.js';
+import { avecFileAttente } from './ssh/file-attente.js';
+
+let config;
+try {
+  config = lireConfig();
+} catch (err) {
+  console.error(`Configuration invalide : ${err.message}`);
+  console.error('Copier api/.env.example en api/.env et le compléter.');
+  process.exit(1);
+}
+
+// Connexion SSH réelle, une requête à la fois par switch
+const executer = avecFileAttente((sw, commandes) => executerSsh(sw, commandes, config.ssh));
+
+creerApp(config, executer).listen(config.port, config.hote, () => {
+  console.log(`Serveur API WebConfig en écoute sur http://${config.hote}:${config.port}`);
+  console.log(`Switchs gérés : ${config.switchs.map((s) => `${s.nom} (${s.ip})`).join(', ')}`);
+});

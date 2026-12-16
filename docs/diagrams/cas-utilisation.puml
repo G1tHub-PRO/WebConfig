@@ -4,13 +4,15 @@ title Diagramme de cas d'utilisation — WebConfig
 left to right direction
 
 actor "Administrateur\nréseau" as admin
-actor "Switch\nCisco 2960" as sw <<système>>
+actor "Switch\nCisco 2960 Plus" as sw <<système>>
 
 rectangle "WebConfig" {
   usecase "Créer un VLAN" as UC1
   usecase "Configurer une interface" as UC2
   usecase "Voir la configuration" as UC3
   usecase "Voir les informations\ndu switch" as UC4
+  usecase "Voir la vitesse et\nl'utilisation des ports" as UC6
+  usecase "Sauvegarder\nla configuration" as UC7
   usecase "Choisir le switch\net s'y connecter en SSH" as UC5
 }
 
@@ -18,11 +20,15 @@ admin --> UC1
 admin --> UC2
 admin --> UC3
 admin --> UC4
+admin --> UC6
+admin --> UC7
 
 UC1 ..> UC5 : <<include>>
 UC2 ..> UC5 : <<include>>
 UC3 ..> UC5 : <<include>>
 UC4 ..> UC5 : <<include>>
+UC6 ..> UC5 : <<include>>
+UC7 ..> UC5 : <<include>>
 
 UC5 --> sw
 @enduml

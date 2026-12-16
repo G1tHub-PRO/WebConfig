@@ -1,0 +1,3 @@
+[
+  { "nom": "SW1", "ip": "127.0.0.1", "description": "Faux switch (simulateur, npm run simulateur)" }
+]

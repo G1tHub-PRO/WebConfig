@@ -1,0 +1,34 @@
+// Création de l'application Express.
+// La fonction "executer" (qui parle aux switchs) est passée en paramètre :
+// en production c'est la vraie connexion SSH, dans les tests un faux switch.
+
+import express from 'express';
+import { verifierCleApi } from './middlewares/auth.js';
+import { gererErreurs } from './middlewares/erreurs.js';
+import { routesSwitchs } from './routes/switchs.js';
+
+export function creerApp(config, executer) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '10kb' }));
+
+  // Journal simple : méthode, URL, code de réponse, durée
+  app.use((req, res, next) => {
+    const debut = Date.now();
+    res.on('finish', () => {
+      console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - debut}ms`);
+    });
+    next();
+  });
+
+  // Route de santé, sans clé : permet de vérifier que le serveur tourne
+  app.get('/api/sante', (req, res) => res.json({ statut: 'ok' }));
+
+  // Toutes les autres routes demandent la clé d'API
+  app.use('/api', verifierCleApi(config.cleApi));
+  app.use('/api/switchs', routesSwitchs(config, executer));
+
+  app.use((req, res) => res.status(404).json({ erreur: `Route inconnue : ${req.method} ${req.path}` }));
+  app.use(gererErreurs);
+  return app;
+}
