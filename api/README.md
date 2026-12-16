@@ -128,7 +128,6 @@ Réponse de `/ports` (un élément par port) :
 - **Ports et VLAN protégés** (`INTERFACES_PROTEGEES`, `VLAN_PROTEGES` dans `.env`) : par défaut Fa0/24 (lien vers le serveur API), Gi0/1 (uplink) et les VLAN 1 et 99 (management). L'API ne peut donc pas couper son propre accès.
 - **Clé d'API** partagée avec le serveur web, comparée en temps constant.
 - **Une seule session à la fois par switch** ([`src/ssh/file-attente.js`](src/ssh/file-attente.js)) pour éviter deux `configure terminal` simultanés.
-- Côté switch, l'ACL `ACL-SSH-API` n'autorise le SSH que depuis 172.20.220.10 (voir la config switch).
 
 ## Organisation du code
 
@@ -158,5 +157,5 @@ Pour ajouter une API : une fonction dans `cisco/commandes.js`, éventuellement u
 
 - **`Handshake failed` / `no matching key exchange`** : le switch propose des algorithmes SSH que ssh2 ne connaît pas. Les algorithmes anciens courants sont déjà ajoutés dans [`src/ssh/connexion.js`](src/ssh/connexion.js) ; vérifier sur le switch `show ip ssh` (version 2.0, clé RSA 2048).
 - **`authentification SSH refusée`** : vérifier `SSH_UTILISATEUR` / `SSH_MOT_DE_PASSE` et `username api-admin privilege 15 secret …` sur le switch.
-- **`refuse la connexion SSH`** : l'ACL du switch n'autorise que 172.20.220.10.
+- **`refuse la connexion SSH`** : vérifier sur le switch que SSH est activé (`show ip ssh`) et que les lignes VTY acceptent SSH (`transport input ssh`).
 - **`mode utilisateur (prompt ">")`** : le compte n'a pas le privilège 15.

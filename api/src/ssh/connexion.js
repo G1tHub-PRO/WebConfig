@@ -31,7 +31,7 @@ function traduireErreur(err, sw) {
     return new ErreurDelai(`${sw.nom} (${sw.ip}) ne répond pas en SSH`);
   }
   if (err.code === 'ECONNREFUSED') {
-    return new ErreurSsh(`${sw.nom} (${sw.ip}) refuse la connexion SSH (SSH activé ? ACL ?)`);
+    return new ErreurSsh(`${sw.nom} (${sw.ip}) refuse la connexion SSH (SSH activé sur le switch ?)`);
   }
   if (err.code === 'EHOSTUNREACH' || err.code === 'ENETUNREACH') {
     return new ErreurSsh(`${sw.nom} (${sw.ip}) injoignable sur le réseau`);
