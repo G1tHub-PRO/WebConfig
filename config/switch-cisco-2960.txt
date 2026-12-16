@@ -1,0 +1,150 @@
+=====================================================================
+ WebConfig - Configuration de base d'un switch Cisco 2960
+ But : rendre le switch administrable par le serveur API Node.js en SSH
+=====================================================================
+
+VALEURS EXEMPLES A ADAPTER (ne jamais commiter les vrais mots de passe) :
+
+  Nom du switch ............ SW1                 (SW2, SW3... pour les autres)
+  Domaine .................. webconfig.local
+  VLAN de management ....... 99  (nom MGMT)
+  IP du switch ............. 192.168.99.11 /24   (192.168.99.12 pour SW2...)
+  Passerelle ............... 192.168.99.1
+  IP du serveur API ........ 192.168.99.10       (seule IP autorisee en SSH)
+  Utilisateur API .......... api-admin  (privilege 15)
+  MOT_DE_PASSE_ENABLE ...... a remplacer
+  MOT_DE_PASSE_API ......... a remplacer (a mettre dans le .env du serveur API)
+  MOT_DE_PASSE_CONSOLE ..... a remplacer
+  Port vers le serveur API . FastEthernet0/24 (acces VLAN 99)
+  Port uplink .............. GigabitEthernet0/1 (trunk, si plusieurs switchs)
+
+Utilisation : se connecter en console (9600 bauds), copier le bloc
+ci-dessous apres avoir remplace les valeurs, puis faire les verifications.
+
+---------------------------------------------------------------------
+ DEBUT DU BLOC A COLLER
+---------------------------------------------------------------------
+
+enable
+configure terminal
+
+! ---- 1. Identite et securite generale ----
+hostname SW1
+ip domain-name webconfig.local
+no ip domain-lookup
+service password-encryption
+security passwords min-length 8
+enable secret MOT_DE_PASSE_ENABLE
+banner motd ^C Acces reserve - switch gere par WebConfig ^C
+
+! ---- 2. Utilisateur local utilise par l'API ----
+username api-admin privilege 15 secret MOT_DE_PASSE_API
+
+! ---- 3. VLAN de management ----
+vlan 99
+ name MGMT
+ exit
+
+interface vlan 99
+ description Management WebConfig
+ ip address 192.168.99.11 255.255.255.0
+ no shutdown
+ exit
+
+! Le VLAN 1 n'est plus utilise pour l'administration
+interface vlan 1
+ no ip address
+ shutdown
+ exit
+
+! Switch de niveau 2 : passerelle par defaut
+ip default-gateway 192.168.99.1
+
+! ---- 4. Ports ----
+! Port relie au serveur API (ou au reseau du serveur)
+interface FastEthernet0/24
+ description Vers serveur API WebConfig
+ switchport mode access
+ switchport access vlan 99
+ spanning-tree portfast
+ no shutdown
+ exit
+
+! Uplink vers un autre switch (seulement s'il y a plusieurs switchs)
+interface GigabitEthernet0/1
+ description Uplink vers autre switch
+ switchport mode trunk
+ switchport trunk native vlan 99
+ no shutdown
+ exit
+
+! ---- 5. SSH ----
+! Le hostname et le domaine doivent etre definis AVANT cette commande
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+login block-for 120 attempts 5 within 60
+
+! ---- 6. Restriction : seul le serveur API peut se connecter en SSH ----
+ip access-list standard ACL-SSH-API
+ permit host 192.168.99.10
+ deny any log
+ exit
+
+! ---- 7. Lignes VTY : SSH uniquement, comptes locaux ----
+line vty 0 15
+ login local
+ transport input ssh
+ access-class ACL-SSH-API in
+ exec-timeout 10 0
+ logging synchronous
+ exit
+
+! ---- 8. Console ----
+line console 0
+ password MOT_DE_PASSE_CONSOLE
+ login
+ exec-timeout 10 0
+ logging synchronous
+ exit
+
+! ---- 9. Services inutiles desactives ----
+no ip http server
+no ip http secure-server
+
+end
+write memory
+
+---------------------------------------------------------------------
+ FIN DU BLOC A COLLER
+---------------------------------------------------------------------
+
+VERIFICATIONS (sur le switch) :
+
+  show ip ssh                 -> "SSH Enabled - version 2.0"
+  show ip interface brief     -> Vlan99 up/up avec 192.168.99.11
+  show vlan brief             -> VLAN 99 MGMT, Fa0/24 dedans
+  show running-config | section line vty
+  show access-lists ACL-SSH-API
+
+TEST DEPUIS LE SERVEUR API (192.168.99.10) :
+
+  ping 192.168.99.11
+  ssh api-admin@192.168.99.11
+  -> on doit arriver directement en mode privilegie (prompt SW1#)
+
+NOTES POUR LE CODE NODE.JS :
+
+  - Avec privilege 15, l'API arrive directement en mode "#", pas besoin
+    d'envoyer "enable".
+  - Envoyer "terminal length 0" au debut de chaque session, sinon les
+    "show" longs s'arretent sur "--More--".
+  - Les vieux IOS de 2960 ne proposent que des algorithmes SSH anciens
+    (ex. diffie-hellman-group14-sha1, aes128-cbc). Avec la librairie ssh2
+    / node-ssh, il faudra peut-etre les ajouter dans l'option "algorithms".
+  - Mettre IP, utilisateur et mot de passe dans un fichier .env (non
+    commite, ajoute au .gitignore), jamais en dur dans le code.
+  - Si le SSH est refuse depuis une autre machine pour tester, c'est
+    normal : l'ACL n'autorise que le serveur API. Ajouter une ligne
+    "permit host <IP>" dans ACL-SSH-API si besoin.
