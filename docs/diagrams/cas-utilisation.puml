@@ -1,0 +1,28 @@
+@startuml cas-utilisation
+!include _style.iuml
+title Diagramme de cas d'utilisation — WebConfig
+left to right direction
+
+actor "Administrateur\nréseau" as admin
+actor "Switch\nCisco 2960" as sw <<système>>
+
+rectangle "WebConfig" {
+  usecase "Créer un VLAN" as UC1
+  usecase "Configurer une interface" as UC2
+  usecase "Voir la configuration" as UC3
+  usecase "Voir les informations\ndu switch" as UC4
+  usecase "Choisir le switch\net s'y connecter en SSH" as UC5
+}
+
+admin --> UC1
+admin --> UC2
+admin --> UC3
+admin --> UC4
+
+UC1 ..> UC5 : <<include>>
+UC2 ..> UC5 : <<include>>
+UC3 ..> UC5 : <<include>>
+UC4 ..> UC5 : <<include>>
+
+UC5 --> sw
+@enduml
