@@ -61,9 +61,8 @@ hostname SW1
 ip domain-name webconfig.local
 no ip domain-lookup
 service password-encryption
-security passwords min-length 8
 enable secret MOT_DE_PASSE_ENABLE
-banner motd ^C Acces reserve - switch gere par WebConfig ^C
+banner motd # Acces reserve - switch gere par WebConfig #
 
 ! ---- 2. Utilisateur local utilise par l'API ----
 username api-admin privilege 15 secret MOT_DE_PASSE_API
