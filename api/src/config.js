@@ -43,8 +43,11 @@ export function chargerSwitchs(chemin) {
  * @param {object} env  les variables (process.env par défaut, un objet en test)
  */
 export function lireConfig(env = process.env) {
-  if (!env.API_KEY || env.API_KEY.length < 16) {
-    throw new Error('API_KEY manquante ou trop courte (16 caractères minimum) dans le .env');
+  // Clé d'API facultative : vide = pas de vérification.
+  // Si on en met une, elle doit être assez longue pour ne pas être devinée.
+  const cleApi = env.API_KEY?.trim() || null;
+  if (cleApi && cleApi.length < 16) {
+    throw new Error('API_KEY trop courte (16 caractères minimum), ou la laisser vide pour la désactiver');
   }
   if (!env.SSH_UTILISATEUR || !env.SSH_MOT_DE_PASSE) {
     throw new Error('SSH_UTILISATEUR et SSH_MOT_DE_PASSE doivent être définis dans le .env');
@@ -55,7 +58,7 @@ export function lireConfig(env = process.env) {
   return {
     hote: env.HOTE_ECOUTE ?? '0.0.0.0',
     port: Number(env.PORT ?? 3000),
-    cleApi: env.API_KEY,
+    cleApi, // null = clé d'API désactivée
     ssh: {
       utilisateur: env.SSH_UTILISATEUR,
       port: Number(env.SSH_PORT ?? 22),

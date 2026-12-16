@@ -21,5 +21,6 @@ const executer = avecFileAttente((sw, commandes) => executerSsh(sw, commandes, c
 
 creerApp(config, executer).listen(config.port, config.hote, () => {
   console.log(`Serveur API WebConfig en écoute sur http://${config.hote}:${config.port}`);
+  if (!config.cleApi) console.log('Clé d\'API désactivée (API_KEY vide) : aucune authentification sur l\'API');
   console.log(`Switchs gérés : ${config.switchs.map((s) => `${s.nom} (${s.ip})`).join(', ')}`);
 });

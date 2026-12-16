@@ -57,7 +57,7 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 
 ## API
 
-`:nom` est le nom du switch (`SW1`, `SW2`…). Toutes les routes sauf `/api/sante` demandent l'en-tête `X-API-Key`.
+`:nom` est le nom du switch (`SW1`, `SW2`…). Pas de clé d'API par défaut (facultative, voir [api/README.md](api/README.md)).
 
 | API | Route | Commandes IOS utilisées |
 |---|---|---|
@@ -101,12 +101,14 @@ Se connecter en console (9600 bauds) et coller le bloc de [`config/switch-cisco-
 
 ### 2. Lancer le serveur API
 
-Node.js 20 ou plus récent :
+Guide complet pour un serveur Debian/Ubuntu : **[docs/installation-linux.md](docs/installation-linux.md)**.
+
+En résumé, avec Node.js 20 ou plus récent :
 
 ```bash
 cd api
 npm install
-cp .env.example .env   # remplir la clé d'API et le mot de passe SSH
+cp .env.example .env   # remplir le mot de passe SSH
 npm start
 ```
 
@@ -129,7 +131,7 @@ _À venir._
 ## Sécurité
 
 - **Mots de passe** : uniquement dans `api/.env`, qui est ignoré par Git. Ne jamais commiter de vrai mot de passe, ni dans le `.env` ni dans la config des switchs.
-- **Clé d'API** : partagée entre le serveur web et le serveur API (en-tête `X-API-Key`).
+- **Clé d'API** : désactivée par défaut, donc toute machine qui joint le serveur API peut l'utiliser. On peut la réactiver en remplissant `API_KEY` dans `api/.env` (en-tête `X-API-Key`).
 - **Accès SSH aux switchs** : pas de filtrage par IP, n'importe quel PC du réseau peut se connecter en SSH avec le compte `api-admin`. La sécurité repose donc sur un **mot de passe fort** pour `api-admin` et sur le blocage après 5 essais ratés (`login block-for 120 attempts 5 within 60`).
 - **Pas d'injection de commandes** : toutes les valeurs reçues sont vérifiées avant d'être envoyées au switch.
 - **Ports et VLAN protégés** : l'API refuse de toucher à `Fa0/24` (lien vers le serveur API), `Gi0/1` (uplink) et aux VLAN 1 et 99 (management), pour ne pas couper son propre accès.
@@ -140,6 +142,7 @@ _À venir._
 |---|---|
 | [`api/`](api/) | Serveur API Node.js, simulateur de switch et tests |
 | [`config/`](config/) | Configuration de base à coller sur les switchs |
+| [`docs/installation-linux.md`](docs/installation-linux.md) | Guide d'installation du serveur API sur Linux |
 | [`docs/diagrams/`](docs/diagrams/) | Sources des diagrammes UML (PlantUML) |
 | [`docs/images/`](docs/images/) | Diagrammes générés (PNG) |
 | `web/` | Serveur Web, _à venir_ |
