@@ -153,6 +153,21 @@ TEST DEPUIS LE SERVEUR API (172.20.220.10) :
   ssh api-admin@172.20.220.11
   -> on doit arriver directement en mode privilegie (prompt SW1#)
 
+ERREUR "no matching key exchange method found" (OpenSSH recent) :
+
+  L'IOS 15.0 du switch ne propose que des algorithmes anciens. Les
+  reactiver cote client, par exemple dans ~/.ssh/config :
+
+    Host 172.20.220.*
+      KexAlgorithms +diffie-hellman-group14-sha1
+      HostKeyAlgorithms +ssh-rsa
+      PubkeyAcceptedAlgorithms +ssh-rsa
+      Ciphers +aes128-cbc,aes256-cbc
+
+  ou en une ligne :
+    ssh -o KexAlgorithms=+diffie-hellman-group14-sha1 \
+        -o HostKeyAlgorithms=+ssh-rsa api-admin@172.20.220.11
+
 NOTES POUR LE CODE NODE.JS :
 
   - Avec privilege 15, l'API arrive directement en mode "#", pas besoin
