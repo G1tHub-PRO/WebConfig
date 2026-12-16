@@ -1,0 +1,73 @@
+// Lecture de la configuration : variables d'environnement (.env)
+// et liste des switchs (config/switchs.json).
+// Aucun mot de passe n'est écrit dans le code : tout vient du .env.
+
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { normaliserInterface, verifierNomSwitch } from './validation.js';
+
+// Dossier api/ (parent de src/)
+const DOSSIER_API = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Découpe "a,b, c" en ["a", "b", "c"]. */
+function liste(valeur) {
+  return (valeur ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => x !== '');
+}
+
+/** Lit et vérifie le fichier JSON des switchs. */
+export function chargerSwitchs(chemin) {
+  const switchs = JSON.parse(readFileSync(chemin, 'utf8'));
+  if (!Array.isArray(switchs)) {
+    throw new Error(`${chemin} doit contenir un tableau de switchs`);
+  }
+  const noms = new Set();
+  for (const sw of switchs) {
+    verifierNomSwitch(sw.nom);
+    if (typeof sw.ip !== 'string' || !/^\d{1,3}(\.\d{1,3}){3}$/.test(sw.ip)) {
+      throw new Error(`IP invalide pour le switch ${sw.nom} dans ${chemin}`);
+    }
+    if (noms.has(sw.nom)) {
+      throw new Error(`Switch ${sw.nom} présent deux fois dans ${chemin}`);
+    }
+    noms.add(sw.nom);
+  }
+  return switchs;
+}
+
+/**
+ * Construit l'objet de configuration à partir de process.env.
+ * @param {object} env  les variables (process.env par défaut, un objet en test)
+ */
+export function lireConfig(env = process.env) {
+  if (!env.API_KEY || env.API_KEY.length < 16) {
+    throw new Error('API_KEY manquante ou trop courte (16 caractères minimum) dans le .env');
+  }
+  if (!env.SSH_UTILISATEUR || !env.SSH_MOT_DE_PASSE) {
+    throw new Error('SSH_UTILISATEUR et SSH_MOT_DE_PASSE doivent être définis dans le .env');
+  }
+
+  const fichierSwitchs = resolve(DOSSIER_API, env.FICHIER_SWITCHS ?? 'config/switchs.json');
+
+  return {
+    hote: env.HOTE_ECOUTE ?? '0.0.0.0',
+    port: Number(env.PORT ?? 3000),
+    cleApi: env.API_KEY,
+    ssh: {
+      utilisateur: env.SSH_UTILISATEUR,
+      port: Number(env.SSH_PORT ?? 22),
+      delaiMs: Number(env.SSH_DELAI_MS ?? 15000),
+      // Mot de passe propre à un switch (SSH_MOT_DE_PASSE_SW2) ou mot de passe commun
+      motDePasse: (nomSwitch) => env[`SSH_MOT_DE_PASSE_${nomSwitch}`] ?? env.SSH_MOT_DE_PASSE,
+    },
+    // Ports protégés, toujours au format court ("Fa0/24")
+    interfacesProtegees: liste(env.INTERFACES_PROTEGEES ?? 'Fa0/24,Gi0/1').map(
+      (i) => normaliserInterface(i).court,
+    ),
+    vlanProteges: liste(env.VLAN_PROTEGES ?? '1,99').map(Number),
+    switchs: chargerSwitchs(fichierSwitchs),
+  };
+}

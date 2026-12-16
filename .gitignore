@@ -1,1 +1,7 @@
 plantuml.jar
+
+# Node.js
+node_modules/
+
+# Identifiants : ne JAMAIS commiter le vrai .env
+.env
