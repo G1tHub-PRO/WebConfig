@@ -24,8 +24,9 @@ export function creerApp(config, executer) {
   // Route de santé, sans clé : permet de vérifier que le serveur tourne
   app.get('/api/sante', (req, res) => res.json({ statut: 'ok' }));
 
-  // Toutes les autres routes demandent la clé d'API
-  app.use('/api', verifierCleApi(config.cleApi));
+  // Si API_KEY est définie dans le .env, toutes les autres routes demandent la clé.
+  // Si elle est vide, l'API est ouverte à toute machine qui peut joindre le serveur.
+  if (config.cleApi) app.use('/api', verifierCleApi(config.cleApi));
   app.use('/api/switchs', routesSwitchs(config, executer));
 
   app.use((req, res) => res.status(404).json({ erreur: `Route inconnue : ${req.method} ${req.path}` }));

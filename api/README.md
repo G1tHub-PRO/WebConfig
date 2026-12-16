@@ -13,7 +13,7 @@ En résumé, avec Node.js 20 ou plus récent :
 ```bash
 cd api
 npm install
-cp .env.example .env     # puis remplir .env (clé d'API, mot de passe SSH...)
+cp .env.example .env     # puis remplir .env (mot de passe SSH...)
 npm start                # ou "npm run dev" pour redémarrer à chaque modification
 ```
 
@@ -41,7 +41,7 @@ npm test
 
 ## Routes
 
-Toutes les routes (sauf `/api/sante`) demandent l'en-tête `X-API-Key: <API_KEY du .env>`.
+Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, toutes les routes (sauf `/api/sante`) demandent l'en-tête `X-API-Key: <API_KEY>`.
 `:nom` est le nom du switch dans `config/switchs.json` (ex. `SW1`).
 
 | Méthode | Route | Rôle | Commandes IOS |
@@ -60,28 +60,26 @@ Les modifications ne sont **pas sauvegardées automatiquement** : appeler `/sauv
 ### Exemples
 
 ```bash
-CLE="la valeur de API_KEY"
-
 # Infos du switch
-curl -H "X-API-Key: $CLE" http://172.20.220.10:3000/api/switchs/SW1/infos
+curl http://172.20.220.10:3000/api/switchs/SW1/infos
 
 # Créer le VLAN 10
-curl -X POST -H "X-API-Key: $CLE" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"id": 10, "nom": "ELEVES"}' \
      http://172.20.220.10:3000/api/switchs/SW1/vlans
 
 # Mettre Fa0/5 en access dans le VLAN 10
-curl -X PATCH -H "X-API-Key: $CLE" -H "Content-Type: application/json" \
+curl -X PATCH -H "Content-Type: application/json" \
      -d '{"interface": "Fa0/5", "mode": "access", "vlan": 10, "description": "PC salle 12", "active": true}' \
      http://172.20.220.10:3000/api/switchs/SW1/interfaces
 
 # Passer Gi0/2 en trunk
-curl -X PATCH -H "X-API-Key: $CLE" -H "Content-Type: application/json" \
+curl -X PATCH -H "Content-Type: application/json" \
      -d '{"interface": "Gi0/2", "mode": "trunk", "vlansAutorises": [10, 20, 99], "vlanNatif": 99}' \
      http://172.20.220.10:3000/api/switchs/SW1/interfaces
 
 # Vitesse et utilisation du port Fa0/1
-curl -H "X-API-Key: $CLE" "http://172.20.220.10:3000/api/switchs/SW1/ports?interface=Fa0/1"
+curl "http://172.20.220.10:3000/api/switchs/SW1/ports?interface=Fa0/1"
 ```
 
 Réponse de `/ports` (un élément par port) :
@@ -117,7 +115,7 @@ Réponse de `/ports` (un élément par port) :
 |---|---|
 | 200 / 201 | OK |
 | 400 | Donnée invalide (le message dit laquelle) |
-| 401 | Clé d'API absente ou fausse |
+| 401 | Clé d'API absente ou fausse (seulement si `API_KEY` est remplie) |
 | 403 | Port ou VLAN protégé |
 | 404 | Switch ou route inconnus |
 | 422 | Le switch a refusé une commande (`% Invalid input…`), sortie dans `details` |
@@ -128,7 +126,7 @@ Réponse de `/ports` (un élément par port) :
 
 - **Pas d'injection de commandes IOS** : chaque valeur est vérifiée par une liste blanche ([`src/validation.js`](src/validation.js)) avant d'être mise dans une commande. Retours à la ligne, `?`, `;`, ports inexistants, VLAN hors limites et champs inconnus sont refusés.
 - **Ports et VLAN protégés** (`INTERFACES_PROTEGEES`, `VLAN_PROTEGES` dans `.env`) : par défaut Fa0/24 (lien vers le serveur API), Gi0/1 (uplink) et les VLAN 1 et 99 (management). L'API ne peut donc pas couper son propre accès.
-- **Clé d'API** partagée avec le serveur web, comparée en temps constant.
+- **Clé d'API facultative** : désactivée par défaut. Sans clé, toute machine du réseau qui joint le serveur API peut configurer les switchs. Pour la réactiver, remplir `API_KEY` dans le `.env`.
 - **Une seule session à la fois par switch** ([`src/ssh/file-attente.js`](src/ssh/file-attente.js)) pour éviter deux `configure terminal` simultanés.
 
 ## Organisation du code

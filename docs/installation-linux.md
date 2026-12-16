@@ -40,13 +40,12 @@ Les options `-o …` sont nécessaires parce que l'IOS 15.0 du 2960 Plus ne prop
 
 ```bash
 cp .env.example .env
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # génère une clé
 nano .env
 ```
 
 Dans `.env` :
 
-- `API_KEY` : coller la clé générée juste au-dessus. Le serveur web devra utiliser la même.
+- `API_KEY` : laisser vide (pas de clé d'API). Pour en mettre une plus tard, voir [api/README.md](../api/README.md#routes).
 - `SSH_MOT_DE_PASSE` : le mot de passe de `api-admin` sur le switch.
 
 Vérifier aussi les IP dans [`api/config/switchs.json`](../api/config/switchs.json). S'il n'y a qu'un switch, supprimer la ligne SW2.
@@ -59,12 +58,12 @@ Le fichier `.env` n'est jamais commité (il est dans `.gitignore`).
 npm start
 ```
 
-Dans un deuxième terminal (remplacer `TA_CLE` par la valeur de `API_KEY`) :
+Dans un deuxième terminal :
 
 ```bash
 curl http://localhost:3000/api/sante
-curl -H "X-API-Key: TA_CLE" http://localhost:3000/api/switchs/SW1/infos
-curl -H "X-API-Key: TA_CLE" http://localhost:3000/api/switchs/SW1/ports
+curl http://localhost:3000/api/switchs/SW1/infos
+curl http://localhost:3000/api/switchs/SW1/ports
 ```
 
 On doit recevoir le modèle `WS-C2960+24TC-L`, la version IOS, puis l'état et la vitesse des ports.

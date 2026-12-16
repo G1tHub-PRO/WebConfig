@@ -124,3 +124,20 @@ test('mauvais mot de passe SSH : 502 avec message clair', async () => {
   assert.equal(reponse.status, 502);
   assert.match((await reponse.json()).erreur, /authentification/);
 });
+
+test('API_KEY vide : clé désactivée, routes accessibles sans en-tête', async () => {
+  const config = lireConfig({
+    API_KEY: '', SSH_UTILISATEUR: 'api-admin', SSH_MOT_DE_PASSE: 'mdp-de-test', SSH_PORT: String(simulateur.port),
+    FICHIER_SWITCHS: 'config/switchs.simulateur.json',
+  });
+  assert.equal(config.cleApi, null);
+  const app = creerApp(config, () => Promise.resolve([])).listen(0, '127.0.0.1');
+  await new Promise((r) => app.once('listening', r));
+  const reponse = await fetch(`http://127.0.0.1:${app.address().port}/api/switchs`);
+  app.close();
+  assert.equal(reponse.status, 200);
+});
+
+test('API_KEY trop courte : refusée au démarrage', () => {
+  assert.throws(() => lireConfig({ API_KEY: 'court', SSH_UTILISATEUR: 'a', SSH_MOT_DE_PASSE: 'b' }), /trop courte/);
+});
