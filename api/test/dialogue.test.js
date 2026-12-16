@@ -55,3 +55,34 @@ test('switch muet : ErreurDelai', async () => {
   flux.write = () => {};
   await assert.rejects(dialoguer(flux, ['show version'], { delaiMs: 50 }), ErreurDelai);
 });
+
+test('switch qui n\'affiche le prompt qu\'après Entrée : relance automatique', async () => {
+  const sw = new FauxSwitch();
+  const flux = new EventEmitter();
+  let recevoir = null;
+  flux.write = (t) =>
+    setImmediate(() => {
+      // Le terminal n'est "branché" (bannière + prompt) qu'au premier envoi
+      if (!recevoir) {
+        recevoir = brancherTerminal(sw, (x) => flux.emit('data', Buffer.from(x)), () => {});
+        return;
+      }
+      recevoir(t);
+    });
+  const resultats = await dialoguer(flux, ['write memory'], { delaiMs: 5000 });
+  assert.match(resultats[0].sortie, /\[OK\]/);
+});
+
+test('prompt avec séquences d\'échappement et ancien prompt en trop dans le tampon', async () => {
+  const flux = new EventEmitter();
+  flux.write = (t) =>
+    setImmediate(() => {
+      const cmd = t.trim();
+      const sortie = cmd === 'show clock' ? '*10:00:00.000 UTC Mon Mar 1 1993\r\n' : '';
+      flux.emit('data', `${cmd}\r\n${sortie}\x1b[0mSW1#`);
+    });
+  // Deux prompts d'un coup au départ (comme après un Entrée en trop)
+  setImmediate(() => flux.emit('data', '\r\nSW1#\r\nSW1#'));
+  const [resultat] = await dialoguer(flux, ['show clock']);
+  assert.equal(resultat.sortie, '*10:00:00.000 UTC Mon Mar 1 1993');
+});
