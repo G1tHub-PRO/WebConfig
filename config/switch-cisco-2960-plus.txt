@@ -1,0 +1,184 @@
+=====================================================================
+ WebConfig - Configuration de base d'un switch Cisco 2960 Plus (2960+)
+ But : rendre le switch administrable par le serveur API Node.js en SSH
+=====================================================================
+
+VALEURS EXEMPLES A ADAPTER (ne jamais commiter les vrais mots de passe) :
+
+  Nom du switch ............ SW1                 (SW2, SW3... pour les autres)
+  Domaine .................. webconfig.local
+  VLAN de management ....... 99  (nom MGMT)
+  IP du switch ............. 172.20.220.11 /16  (172.20.220.12 pour SW2...)
+  Passerelle ............... 172.20.1.1
+  IP du serveur API ........ 172.20.220.10
+  Utilisateur API .......... api-admin  (privilege 15)
+  MOT_DE_PASSE_ENABLE ...... a remplacer
+  MOT_DE_PASSE_API ......... a remplacer (a mettre dans le .env du serveur API)
+  MOT_DE_PASSE_CONSOLE ..... a remplacer
+  Port vers le serveur API . FastEthernet0/24 (acces VLAN 99)
+  Port uplink .............. GigabitEthernet0/1 (trunk, si plusieurs switchs)
+
+PLAN D'ADRESSAGE (reseau 172.20.0.0/16, seule la plage 172.20.220.X est
+autorisee pour le projet) :
+
+  172.20.1.1 ............... passerelle (deja existante, ne pas utiliser)
+  172.20.220.10 ............ serveur API Node.js
+  172.20.220.20 ............ serveur Web Node.js
+  172.20.220.11 ............ SW1
+  172.20.220.12 ............ SW2
+  172.20.220.13 ... .19 .... switchs suivants
+  172.20.220.30 et + ....... postes de test / clients si besoin
+  Masque partout ........... 255.255.0.0 (/16)
+
+  Remarque : le VLAN 99 est local au switch. Le port qui relie le switch
+  au reseau 172.20.0.0/16 (prise murale ou switch de la salle) doit etre
+  en acces VLAN 99 (comme Fa0/24 ci-dessous), sinon la passerelle
+  172.20.1.1 ne sera pas joignable.
+
+COMPATIBILITE 2960 PLUS (a verifier avec "show version" et "show ip int brief") :
+
+  - Les commandes de ce fichier sont les memes sur 2960 et 2960 Plus
+    (IOS 15.x, LAN Base).
+  - SSH : l'image IOS doit contenir "k9" (ex. c2960-lanbasek9-mz...).
+    C'est le cas d'origine sur les 2960 Plus. Si "show version" ne montre
+    pas k9, la commande "crypto key generate rsa" n'existe pas : il faut
+    une image k9.
+  - Modele du projet : 24 ports FastEthernet (Fa0/1 a Fa0/24) + 2 ports
+    Gigabit (Gi0/1, Gi0/2), image k9 confirmee.
+
+Utilisation : se connecter en console (9600 bauds), copier le bloc
+ci-dessous apres avoir remplace les valeurs, puis faire les verifications.
+
+---------------------------------------------------------------------
+ DEBUT DU BLOC A COLLER
+---------------------------------------------------------------------
+
+enable
+configure terminal
+
+! ---- 1. Identite et securite generale ----
+hostname SW1
+ip domain-name webconfig.local
+no ip domain-lookup
+service password-encryption
+enable secret MOT_DE_PASSE_ENABLE
+banner motd # Acces reserve - switch gere par WebConfig #
+
+! ---- 2. Utilisateur local utilise par l'API ----
+username api-admin privilege 15 secret MOT_DE_PASSE_API
+
+! ---- 3. VLAN de management ----
+vlan 99
+ name MGMT
+ exit
+
+interface vlan 99
+ description Management WebConfig
+ ip address 172.20.220.11 255.255.0.0
+ no shutdown
+ exit
+
+! Le VLAN 1 n'est plus utilise pour l'administration
+interface vlan 1
+ no ip address
+ shutdown
+ exit
+
+! Switch de niveau 2 : passerelle par defaut
+ip default-gateway 172.20.1.1
+
+! ---- 4. Ports ----
+! Port relie au serveur API (ou au reseau du serveur)
+interface FastEthernet0/24
+ description Vers serveur API WebConfig
+ switchport mode access
+ switchport access vlan 99
+ spanning-tree portfast
+ no shutdown
+ exit
+
+! Uplink vers un autre switch (seulement s'il y a plusieurs switchs)
+interface GigabitEthernet0/1
+ description Uplink vers autre switch
+ switchport mode trunk
+ switchport trunk native vlan 99
+ no shutdown
+ exit
+
+! ---- 5. SSH ----
+! Le hostname et le domaine doivent etre definis AVANT cette commande
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+login block-for 120 attempts 5 within 60
+
+! ---- 6. Lignes VTY : SSH uniquement, comptes locaux ----
+line vty 0 15
+ login local
+ transport input ssh
+ exec-timeout 10 0
+ logging synchronous
+ exit
+
+! ---- 7. Console ----
+line console 0
+ password MOT_DE_PASSE_CONSOLE
+ login
+ exec-timeout 10 0
+ logging synchronous
+ exit
+
+! ---- 8. Services inutiles desactives ----
+no ip http server
+no ip http secure-server
+
+end
+write memory
+
+---------------------------------------------------------------------
+ FIN DU BLOC A COLLER
+---------------------------------------------------------------------
+
+VERIFICATIONS (sur le switch) :
+
+  show ip ssh                 -> "SSH Enabled - version 2.0"
+  show ip interface brief     -> Vlan99 up/up avec 172.20.220.11
+  show vlan brief             -> VLAN 99 MGMT, Fa0/24 dedans
+  show running-config | section line vty
+
+TEST DEPUIS LE SERVEUR API (172.20.220.10) :
+
+  ping 172.20.220.11
+  ssh api-admin@172.20.220.11
+  -> on doit arriver directement en mode privilegie (prompt SW1#)
+
+ERREUR "no matching key exchange method found" (OpenSSH recent) :
+
+  L'IOS 15.0 du switch ne propose que des algorithmes anciens. Les
+  reactiver cote client, par exemple dans ~/.ssh/config :
+
+    Host 172.20.220.*
+      KexAlgorithms +diffie-hellman-group14-sha1
+      HostKeyAlgorithms +ssh-rsa
+      PubkeyAcceptedAlgorithms +ssh-rsa
+      Ciphers +aes128-cbc,aes256-cbc
+
+  ou en une ligne :
+    ssh -o KexAlgorithms=+diffie-hellman-group14-sha1 \
+        -o HostKeyAlgorithms=+ssh-rsa api-admin@172.20.220.11
+
+NOTES POUR LE CODE NODE.JS :
+
+  - Avec privilege 15, l'API arrive directement en mode "#", pas besoin
+    d'envoyer "enable".
+  - Envoyer "terminal length 0" au debut de chaque session, sinon les
+    "show" longs s'arretent sur "--More--".
+  - Les vieux IOS de 2960 ne proposent que des algorithmes SSH anciens
+    (ex. diffie-hellman-group14-sha1, aes128-cbc). Avec la librairie ssh2
+    / node-ssh, il faudra peut-etre les ajouter dans l'option "algorithms".
+  - Mettre IP, utilisateur et mot de passe dans un fichier .env (non
+    commite, ajoute au .gitignore), jamais en dur dans le code.
+  - Pas de filtrage par IP : toute machine du reseau peut tenter une
+    connexion SSH, la securite repose sur le compte api-admin (mot de
+    passe fort) et sur "login block-for".

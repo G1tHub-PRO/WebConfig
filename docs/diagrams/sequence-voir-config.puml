@@ -5,21 +5,20 @@ autonumber
 
 actor "Administrateur" as admin
 participant "Navigateur" as nav
-participant "Serveur Web\n(Node.js)" as web
-participant "Serveur API\n(Node.js)" as api
-participant "Switch\nCisco 2960" as sw
+participant "Serveur Web\n172.20.220.20" as web
+participant "Serveur API\n172.20.220.10" as api
+participant "Switch SW1\n172.20.220.11" as sw
 
 admin -> nav : Choisit un switch\net clique sur « Voir la conf »
 nav -> web : Requête de la page
-web -> api : Demande de la configuration\ndu switch
+web -> api : GET /api/switchs/SW1/config\nX-API-Key
 api -> sw : Ouvre une session SSH
 activate sw
 api -> sw : terminal length 0\nshow running-config
 sw --> api : Configuration (texte)
 api -> sw : Ferme la session SSH
 deactivate sw
-api -> api : Met en forme la réponse
-api --> web : Configuration
+api --> web : 200 + configuration (JSON)
 web --> nav : Page avec la configuration
 nav --> admin : Affiche la configuration
 @enduml

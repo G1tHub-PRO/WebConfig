@@ -1,34 +1,42 @@
 @startuml deploiement
 !include _style.iuml
-title Diagramme de déploiement — WebConfig
+title Diagramme de déploiement — WebConfig (réseau 172.20.0.0/16)
 left to right direction
 
 actor "Utilisateur" as user
 
-node "Poste client" as pc {
+node "Poste client\n172.20.220.30+" as pc {
   component "Navigateur web" as nav
 }
 
-node "Serveur Web\n(Node.js)" as web {
-  component "Interface web\n(pages HTML/JS)" as ui
+node "Serveur Web (Node.js)\n172.20.220.20" as web {
+  component "Interface web\n(à venir)" as ui
 }
 
-node "Serveur API\n(Node.js)" as api {
-  component "API REST" as rest
-  component "Client SSH" as ssh
+node "Serveur API (Node.js)\n172.20.220.10 : 3000" as api {
+  component "Express\n(routes /api/...)" as rest
+  component "ssh2\n(client SSH)" as ssh
 }
 
-node "Switch Cisco 2960 n°1" as sw1 {
-  component "IOS" as ios1
+node "SW1 — Cisco 2960 Plus\nVLAN 99 : 172.20.220.11" as sw1 {
+  component "IOS 15 k9" as ios1
 }
-node "Switch Cisco 2960 n°2" as sw2 {
-  component "IOS" as ios2
+node "SW2 — Cisco 2960 Plus\nVLAN 99 : 172.20.220.12" as sw2 {
+  component "IOS 15 k9" as ios2
 }
 
 user --> nav
 nav --> ui : HTTP
-ui --> rest : HTTP / JSON
+ui --> rest : HTTP / JSON\nen-tête X-API-Key
 rest --> ssh
-ssh --> ios1 : SSH
-ssh --> ios2 : SSH
+ssh --> ios1 : SSH v2 (port 22)\nutilisateur api-admin
+ssh --> ios2 : SSH v2 (port 22)
+
+note as N1
+  SSH ouvert à tout le réseau
+  (pas de filtrage par IP)
+  Blocage après 5 essais ratés
+  Passerelle : 172.20.1.1
+end note
+sw2 -[hidden]- N1
 @enduml
