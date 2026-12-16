@@ -10,7 +10,7 @@ VALEURS EXEMPLES A ADAPTER (ne jamais commiter les vrais mots de passe) :
   VLAN de management ....... 99  (nom MGMT)
   IP du switch ............. 172.20.220.11 /16  (172.20.220.12 pour SW2...)
   Passerelle ............... 172.20.1.1
-  IP du serveur API ........ 172.20.220.10      (seule IP autorisee en SSH)
+  IP du serveur API ........ 172.20.220.10
   Utilisateur API .......... api-admin  (privilege 15)
   MOT_DE_PASSE_ENABLE ...... a remplacer
   MOT_DE_PASSE_API ......... a remplacer (a mettre dans le .env du serveur API)
@@ -61,9 +61,8 @@ hostname SW1
 ip domain-name webconfig.local
 no ip domain-lookup
 service password-encryption
-security passwords min-length 8
 enable secret MOT_DE_PASSE_ENABLE
-banner motd ^C Acces reserve - switch gere par WebConfig ^C
+banner motd # Acces reserve - switch gere par WebConfig #
 
 ! ---- 2. Utilisateur local utilise par l'API ----
 username api-admin privilege 15 secret MOT_DE_PASSE_API
@@ -114,22 +113,15 @@ ip ssh time-out 60
 ip ssh authentication-retries 3
 login block-for 120 attempts 5 within 60
 
-! ---- 6. Restriction : seul le serveur API peut se connecter en SSH ----
-ip access-list standard ACL-SSH-API
- permit host 172.20.220.10
- deny any log
- exit
-
-! ---- 7. Lignes VTY : SSH uniquement, comptes locaux ----
+! ---- 6. Lignes VTY : SSH uniquement, comptes locaux ----
 line vty 0 15
  login local
  transport input ssh
- access-class ACL-SSH-API in
  exec-timeout 10 0
  logging synchronous
  exit
 
-! ---- 8. Console ----
+! ---- 7. Console ----
 line console 0
  password MOT_DE_PASSE_CONSOLE
  login
@@ -137,7 +129,7 @@ line console 0
  logging synchronous
  exit
 
-! ---- 9. Services inutiles desactives ----
+! ---- 8. Services inutiles desactives ----
 no ip http server
 no ip http secure-server
 
@@ -154,7 +146,6 @@ VERIFICATIONS (sur le switch) :
   show ip interface brief     -> Vlan99 up/up avec 172.20.220.11
   show vlan brief             -> VLAN 99 MGMT, Fa0/24 dedans
   show running-config | section line vty
-  show access-lists ACL-SSH-API
 
 TEST DEPUIS LE SERVEUR API (172.20.220.10) :
 
@@ -173,6 +164,6 @@ NOTES POUR LE CODE NODE.JS :
     / node-ssh, il faudra peut-etre les ajouter dans l'option "algorithms".
   - Mettre IP, utilisateur et mot de passe dans un fichier .env (non
     commite, ajoute au .gitignore), jamais en dur dans le code.
-  - Si le SSH est refuse depuis une autre machine pour tester, c'est
-    normal : l'ACL n'autorise que le serveur API. Ajouter une ligne
-    "permit host <IP>" dans ACL-SSH-API si besoin.
+  - Pas de filtrage par IP : toute machine du reseau peut tenter une
+    connexion SSH, la securite repose sur le compte api-admin (mot de
+    passe fort) et sur "login block-for".
