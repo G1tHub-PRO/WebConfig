@@ -6,7 +6,9 @@ Il est appelé par le serveur web, jamais directement par le navigateur.
 
 ## Installation
 
-Node.js 20 ou plus récent.
+Guide pas à pas sur Linux (Debian/Ubuntu) : [docs/installation-linux.md](../docs/installation-linux.md).
+
+En résumé, avec Node.js 20 ou plus récent :
 
 ```bash
 cd api

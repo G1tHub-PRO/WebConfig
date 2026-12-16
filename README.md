@@ -101,7 +101,9 @@ Se connecter en console (9600 bauds) et coller le bloc de [`config/switch-cisco-
 
 ### 2. Lancer le serveur API
 
-Node.js 20 ou plus récent :
+Guide complet pour un serveur Debian/Ubuntu : **[docs/installation-linux.md](docs/installation-linux.md)**.
+
+En résumé, avec Node.js 20 ou plus récent :
 
 ```bash
 cd api
@@ -140,6 +142,7 @@ _À venir._
 |---|---|
 | [`api/`](api/) | Serveur API Node.js, simulateur de switch et tests |
 | [`config/`](config/) | Configuration de base à coller sur les switchs |
+| [`docs/installation-linux.md`](docs/installation-linux.md) | Guide d'installation du serveur API sur Linux |
 | [`docs/diagrams/`](docs/diagrams/) | Sources des diagrammes UML (PlantUML) |
 | [`docs/images/`](docs/images/) | Diagrammes générés (PNG) |
 | `web/` | Serveur Web, _à venir_ |
