@@ -8,7 +8,7 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 |---|---|---|
 | Configuration de base des switchs (SSH, VLAN 99) | ✅ Prête | [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) |
 | Serveur API Node.js (6 API + simulateur de switch + tests) | ✅ Prêt | [`api/`](api/) |
-| Serveur Web Node.js (interface utilisateur) | 🚧 À faire | |
+| Serveur Web Node.js (interface utilisateur) | ✅ Prêt | [`web/`](web/) |
 
 ## Sommaire
 
@@ -45,7 +45,7 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 |---|---|
 | `172.20.1.1` | Passerelle (existante) |
 | `172.20.220.10` | Serveur API (port 3000) |
-| `172.20.220.20` | Serveur Web |
+| `172.20.220.20` | Serveur Web (pour l'instant sur la même machine que l'API, en `.10`, derrière Apache) |
 | `172.20.220.11` | SW1 (interface VLAN 99) |
 | `172.20.220.12` | SW2 (interface VLAN 99) |
 | `172.20.220.13` à `.19` | Switchs suivants |
@@ -126,7 +126,18 @@ Réglages du `.env` pour brancher l'API sur le simulateur : voir [api/README.md]
 
 ### 4. Serveur Web
 
-_À venir._
+![Interface web](docs/images/interface-web.png)
+
+La page dessine la baie : la façade de chaque switch, ses LED de port et un cordon de la couleur du VLAN sur chaque port relié. Cliquer un port pour voir son débit et le régler, le port CONSOLE pour la running-config.
+
+```bash
+cd web
+npm install
+cp .env.example .env
+npm start              # http://127.0.0.1:8080
+```
+
+Mode d'emploi : [web/README.md](web/README.md). Installation sur le serveur, derrière Apache : [docs/installation-web.md](docs/installation-web.md).
 
 ## Sécurité
 
@@ -145,7 +156,8 @@ _À venir._
 | [`docs/installation-linux.md`](docs/installation-linux.md) | Guide d'installation du serveur API sur Linux |
 | [`docs/diagrams/`](docs/diagrams/) | Sources des diagrammes UML (PlantUML) |
 | [`docs/images/`](docs/images/) | Diagrammes générés (PNG) |
-| `web/` | Serveur Web, _à venir_ |
+| [`web/`](web/) | Serveur Web Node.js (interface) et ses tests |
+| [`docs/installation-web.md`](docs/installation-web.md) | Guide d'installation du serveur web (Apache en reverse proxy) |
 
 ## Modifier les diagrammes
 

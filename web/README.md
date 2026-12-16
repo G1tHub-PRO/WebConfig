@@ -1,0 +1,115 @@
+# Serveur web WebConfig
+
+Interface navigateur pour configurer les switchs Cisco 2960 Plus. Serveur **Node.js** (Express) + pages **HTML / CSS / JavaScript** sans framework ni étape de compilation.
+
+![Aperçu de l'interface](../docs/images/interface-web.png)
+
+## L'idée
+
+La page est **la baie réseau vue de face** :
+
+- chaque switch est dessiné comme sa vraie façade (24 ports en deux rangées, impairs en haut, 2 uplinks Gigabit, port console) ;
+- les **LED de port** suivent la même logique que sur le switch, avec le bouton **MODE** qui passe de `STAT` à `DUPLX` puis `SPEED` ;
+  - `STAT` : verte = lien, clignote = trafic (plus le port est chargé, plus elle clignote vite), vert/orange alterné = erreurs sur le lien, orange = `err-disabled` ;
+  - `DUPLX` : verte = full duplex ;
+  - `SPEED` : éteinte = 10 Mb/s, verte = 100 Mb/s, clignotante = 1000 Mb/s ;
+- chaque port relié a son **cordon** dans la couleur de son VLAN (VLAN 1 gris, VLAN 99 rouge, les autres selon le numéro). Un cordon blanc rayé = port en trunk ;
+- la LED **SYST** clignote pendant que l'API dialogue en SSH avec le switch, et passe à l'orange si le switch est injoignable.
+
+| Je veux… | Je clique sur… |
+|---|---|
+| Voir les infos du switch (modèle, IOS, n° de série, uptime) | l'étiquette avec le nom du switch (`SW1`) |
+| Voir l'état, la vitesse, le débit et les erreurs d'un port | le port |
+| Changer le VLAN, le mode, la description ou faire un `shutdown` | le port, puis « Régler le port » |
+| Créer un VLAN | « Nouveau VLAN » à droite |
+| Voir la configuration (`show running-config`) | le port **CONSOLE** (les lignes `interface …` sont cliquables) |
+| Sauvegarder (`write memory`) | le bouton en haut à droite |
+| Relire l'état des ports | « Relire les ports » (sinon relecture automatique toutes les 30 s) |
+
+Avant chaque modification, la fiche du port montre **les commandes IOS qui vont être tapées** sur le switch. En bas de page, un journal écrit comme les messages syslog d'IOS garde la trace de ce qui a été fait.
+
+Les modifications ne sont **pas** sauvegardées automatiquement : un compteur orange rappelle qu'il faut faire `write memory`.
+
+## Fonctionnement
+
+```
+navigateur ──HTTP──> Apache :80 ──> serveur web Node :8080 ──> serveur API :3000 ──SSH──> switchs
+                     (reverse proxy)  (pages + relais /api)
+```
+
+Le navigateur ne parle qu'au serveur web. Celui-ci :
+
+1. sert les fichiers de `public/` ;
+2. relaie les appels `/api/...` vers le serveur API, **seulement** pour les routes prévues (liste blanche dans [`src/app.js`](src/app.js)) ;
+3. ajoute la clé d'API si elle est configurée : elle reste sur le serveur, jamais dans la page.
+
+## Installation
+
+Guide pas à pas (Node + Apache en reverse proxy, démarrage automatique) : [docs/installation-web.md](../docs/installation-web.md).
+
+En résumé :
+
+```bash
+cd web
+npm install
+cp .env.example .env    # API_URL=http://127.0.0.1:3000 par défaut
+npm start               # http://127.0.0.1:8080
+```
+
+## Tester sans switch
+
+Avec le simulateur de switch de l'API (3 terminaux) :
+
+```bash
+# 1. faux switch
+cd api && SSH_UTILISATEUR=api-admin SSH_MOT_DE_PASSE=test npm run simulateur
+# 2. API branchée sur le simulateur (dans api/.env : SSH_PORT=2222,
+#    FICHIER_SWITCHS=config/switchs.simulateur.json, même mot de passe)
+cd api && npm start
+# 3. serveur web
+cd web && npm start
+```
+
+Puis ouvrir http://127.0.0.1:8080. Dans le simulateur, seuls Fa0/1, Fa0/24 et Gi0/1 sont reliés.
+
+Tests automatiques du serveur web (le serveur API est simulé, pas besoin de le lancer) :
+
+```bash
+npm test
+```
+
+## Organisation du code
+
+```
+web/
+├── .env.example             réglages (port, adresse de l'API, clé facultative)
+├── apache/webconfig.conf    exemple de site Apache (reverse proxy)
+├── src/
+│   ├── server.js            point d'entrée (lit le .env, démarre)
+│   ├── app.js               Express : fichiers statiques + relais vers l'API
+│   └── config.js            lecture du .env
+├── public/                  ce que reçoit le navigateur
+│   ├── index.html
+│   ├── css/baie.css         tout le style
+│   ├── polices/             Barlow Condensed et Martian Mono (licence OFL), servies en local
+│   └── js/
+│       ├── app.js           état de la page, chargement, actions
+│       ├── api.js           appels au serveur
+│       ├── facade.js        dessin du switch, des LED et des cordons
+│       ├── leds.js          logique des LED (STAT / DUPLX / SPEED)
+│       ├── fiche.js         fiche du switch, fiche et formulaire d'un port
+│       ├── couleurs.js      couleur de cordon de chaque VLAN
+│       ├── journal.js       journal façon syslog
+│       └── dom.js           création d'éléments (sans innerHTML)
+└── test/                    tests (npm test)
+```
+
+Pour ajouter une fonction : la route dans l'API d'abord, puis l'autoriser dans `ROUTES_AUTORISEES` ([`src/app.js`](src/app.js)), une fonction dans [`public/js/api.js`](public/js/api.js), et l'affichage.
+
+## Sécurité
+
+- Le serveur web écoute par défaut sur `127.0.0.1` : seul Apache (sur la même machine) peut le joindre.
+- Seules les routes de l'API prévues passent ; les autres reçoivent une 404 sans que l'API soit appelée.
+- La page ne charge que ses propres fichiers (en-tête `Content-Security-Policy`), aucune police ni script externe : elle marche sans Internet.
+- Le texte venant des switchs (descriptions, config) est toujours inséré comme texte, jamais comme HTML.
+- **Il n'y a pas de compte utilisateur** : toute personne qui ouvre la page peut configurer les switchs. Si la page doit être accessible à d'autres que l'équipe, ajouter au minimum une authentification Apache (voir le guide d'installation).

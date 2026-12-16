@@ -1,0 +1,833 @@
+/* =====================================================================
+   WebConfig : la baie réseau vue de face.
+   Les couleurs viennent du matériel : acier de la baie, façade noire du
+   2960 Plus, sérigraphie grise, LED verte/orange, étiquettes blanches de
+   titreuse, cordons RJ45 de couleur (une couleur = un VLAN).
+   ===================================================================== */
+
+/* ---- Polices (fichiers locaux : la page marche sans Internet) ---- */
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('../polices/barlow-condensed-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('../polices/barlow-condensed-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('../polices/barlow-condensed-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Martian Mono';
+  src: url('../polices/martian-mono-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Martian Mono';
+  src: url('../polices/martian-mono-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --fond-baie: #16191d;      /* fond perforé de la baie */
+  --acier: #8f969d;          /* montants zingués */
+  --facade: #222529;         /* façade du switch */
+  --facade-claire: #2e3237;
+  --serigraphie: #b4bac1;    /* texte imprimé sur le métal */
+  --texte: #dfe2e5;
+  --texte-doux: #9aa1a8;
+  --ruban: #f1f0e8;          /* ruban de titreuse */
+  --led-verte: #5cff86;
+  --led-orange: #ffad1f;
+  --led-eteinte: #33383a;
+  --trait: #3b4046;
+  --etroite: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --mono: 'Martian Mono', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html { background: #0c0e10; }
+
+body {
+  margin: 0;
+  color: var(--texte);
+  font: 500 17px/1.4 var(--etroite);
+}
+
+button, input, select { font: inherit; color: inherit; }
+
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 2px solid var(--ruban); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------------
+   La baie : deux montants et l'intérieur perforé
+   --------------------------------------------------------------------- */
+
+.baie {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  max-width: 1480px;
+  min-height: 100vh;
+  margin: 0 auto;
+}
+
+.rail {
+  /* Trous carrés des montants : 3 par unité, comme sur un vrai rack 19" */
+  background:
+    linear-gradient(90deg, rgb(255 255 255 / .18), transparent 18%, transparent 80%, rgb(0 0 0 / .35)),
+    radial-gradient(circle at 50% 50%, #0b0c0d 0 4px, transparent 4.5px) 0 0 / 100% 15px,
+    var(--acier);
+  background-repeat: no-repeat, repeat-y, no-repeat;
+}
+.rail--gauche { background-position: 0 0, 7px 0, 0 0; }
+.rail--droite { background-position: 0 0, -7px 0, 0 0; }
+
+.interieur {
+  min-width: 0;
+  padding: 0 0 0;
+  background:
+    radial-gradient(circle, #0e1013 1.4px, transparent 1.8px) 0 0 / 9px 9px,
+    var(--fond-baie);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------------------------------------------------------------
+   Panneau d'obturation (en-tête)
+   --------------------------------------------------------------------- */
+
+.obturateur {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 10px;
+  background: linear-gradient(#30343a, #26292e);
+  border-bottom: 1px solid #0a0b0c;
+  box-shadow: 0 6px 16px rgb(0 0 0 / .45);
+}
+.vis {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #d4d8dc, #6d7379 70%);
+  /* empreinte cruciforme */
+  box-shadow: inset 0 0 0 1px #4a4f55;
+  position: relative;
+}
+.vis::before, .vis::after {
+  content: '';
+  position: absolute;
+  inset: 6px 2px;
+  background: #3e4247;
+}
+.vis::after { inset: 2px 6px; }
+
+.titre {
+  margin: 0;
+  font-weight: 700;
+  font-size: 46px;
+  line-height: 1;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--serigraphie);
+}
+.sous-titre {
+  margin: 0;
+  align-self: flex-end;
+  padding-bottom: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--texte-doux);
+}
+.actions-globales {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.non-sauve {
+  margin: 0;
+  color: var(--led-orange);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.non-sauve::before {
+  content: '';
+  width: 10px;
+  height: 7px;
+  background: var(--led-orange);
+  box-shadow: 0 0 8px var(--led-orange);
+  animation: clignote 1.2s steps(1) infinite;
+}
+
+/* ---------------------------------------------------------------------
+   Boutons et champs
+   --------------------------------------------------------------------- */
+
+.bouton {
+  padding: 7px 14px;
+  border: 1px solid #5b6168;
+  border-radius: 2px;
+  background: #3a3f45;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.bouton:hover { background: #474c53; }
+.bouton:disabled { opacity: .5; cursor: progress; }
+.bouton--fort {
+  background: var(--ruban);
+  border-color: var(--ruban);
+  color: #111;
+}
+.bouton--fort:hover { background: #fff; }
+.bouton--discret {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: var(--texte-doux);
+  text-transform: none;
+  letter-spacing: 0;
+  text-decoration: underline;
+}
+.bouton--discret:hover { background: none; color: var(--texte); }
+
+input[type="text"], input[type="number"], select {
+  padding: 7px 9px;
+  border: 1px solid #555b62;
+  border-radius: 2px;
+  background: #101214;
+}
+input:user-invalid { border-color: var(--led-orange); }
+
+/* Ruban de titreuse (étiquette collée par le technicien) */
+.ruban {
+  display: inline-block;
+  padding: .1em .55em;
+  background: var(--ruban);
+  color: #111;
+  font-weight: 700;
+  letter-spacing: .03em;
+  border: 0;
+  border-radius: 1px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .6);
+  transform: rotate(-1.2deg);
+}
+
+/* ---------------------------------------------------------------------
+   Une unité (switch) : passe-câbles haut, façade, passe-câbles bas
+   --------------------------------------------------------------------- */
+
+.switchs {
+  padding: 18px 0 8px;
+  overflow-x: auto;
+}
+
+.unite {
+  position: relative;
+  min-width: 980px;
+  margin-bottom: 10px;
+}
+.unite:not(.unite--active) .facade { filter: brightness(.72); }
+
+.passe-cables {
+  height: 76px;
+  /* doigts du passe-câbles horizontal */
+  background:
+    repeating-linear-gradient(90deg, #22262b 0 18px, transparent 18px 46px) left / 100% 10px no-repeat;
+}
+.passe-cables--haut { background-position: left bottom; }
+.passe-cables--bas { background-position: left top; }
+
+.unite__legende {
+  margin: 0 0 0 48px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--texte-doux);
+  pointer-events: none;
+}
+.unite__ip { color: var(--texte); }
+
+/* Calque des cordons, au-dessus de tout mais sans capter les clics */
+.cordons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.cordon__ombre { fill: none; stroke: rgb(0 0 0 / .55); stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; }
+.cordon__gaine { fill: none; stroke-width: 4.5px; stroke-linecap: round; stroke-linejoin: round; }
+.cordon__rayure { fill: none; stroke: #1b1d20; stroke-width: 1.6px; stroke-dasharray: 2 6; }
+.cordon__manchon { stroke: rgb(0 0 0 / .45); stroke-width: 1px; }
+
+/* ---- Façade : proportions d'un vrai 1U 19" (482,6 x 44,45 mm) ---- */
+.facade {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 482.6 / 44.45;
+  display: grid;
+  grid-template-columns: 3.2% 15.5% 1fr 11% 5.8% 3.2%;
+  align-items: stretch;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / .012) 0 1px, transparent 1px 3px),
+    var(--facade);
+  border-top: 1px solid #43484e;
+  border-bottom: 1px solid #08090a;
+  box-shadow: 0 10px 24px rgb(0 0 0 / .55);
+}
+
+.oreille {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  background: linear-gradient(90deg, #2b2f34, #1d2024);
+}
+.trou-vis {
+  width: 42%;
+  aspect-ratio: 1.6;
+  border-radius: 999px;
+  background: #0a0b0c;
+  box-shadow: inset 0 1px 2px #000, 0 1px 0 rgb(255 255 255 / .08);
+}
+
+/* Partie gauche : nom, modèle, LED système, bouton MODE */
+.zone-systeme {
+  background: var(--facade-claire);
+  padding: 1.1cqw 1cqw .8cqw;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: .35cqw;
+}
+.ruban--nom {
+  justify-self: start;
+  font-size: max(12px, 1.6cqw);
+  line-height: 1.15;
+  cursor: pointer;
+}
+.serigraphie {
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--serigraphie);
+  text-transform: uppercase;
+}
+.serigraphie--modele { font-size: max(9px, .95cqw); }
+
+.leds-systeme {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  align-content: end;
+  justify-content: start;
+  column-gap: 1cqw;
+  row-gap: .3cqw;
+}
+.temoin {
+  display: flex;
+  align-items: center;
+  gap: .35cqw;
+  font-size: max(9px, .82cqw);
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--serigraphie);
+}
+.bouton-mode {
+  padding: .1cqw .5cqw;
+  border: 1px solid #6a7077;
+  border-radius: 999px;
+  background: #1a1c1f;
+  font-size: max(9px, .8cqw);
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--serigraphie);
+  cursor: pointer;
+}
+.bouton-mode:hover { border-color: var(--ruban); color: var(--ruban); }
+
+/* ---- LED ---- */
+.led {
+  display: inline-block;
+  flex: none;
+  width: max(6px, .75cqw);
+  height: max(4px, .45cqw);
+  border-radius: 1px;
+  background: var(--led-eteinte);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .4);
+}
+.led--verte { background: var(--led-verte); box-shadow: 0 0 6px var(--led-verte), 0 0 1px #fff inset; }
+.led--orange { background: var(--led-orange); box-shadow: 0 0 6px var(--led-orange), 0 0 1px #fff inset; }
+.led--clignote { animation: clignote var(--duree, .5s) steps(1) infinite; }
+.led--alternee { animation: alterne var(--duree, .8s) steps(1) infinite; }
+
+@keyframes clignote {
+  50% { background: var(--led-eteinte); box-shadow: none; }
+}
+@keyframes alterne {
+  0% { background: var(--led-verte); box-shadow: 0 0 6px var(--led-verte); }
+  50% { background: var(--led-orange); box-shadow: 0 0 6px var(--led-orange); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .led--clignote, .led--alternee, .non-sauve::before { animation-duration: 3s; }
+}
+
+/* ---- Ports RJ45 ---- */
+.bloc-ports {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  padding: 0 .6cqw;
+}
+.groupe-ports { display: flex; gap: .55cqw; }
+.colonne-ports { display: flex; flex-direction: column; gap: .2cqw; }
+
+.port {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: .18cqw;
+  padding: .15cqw .2cqw;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+/* Les numéros sont imprimés entre les deux rangées : les cordons partent vers
+   l'extérieur (haut ou bas) et ne les cachent jamais.
+   Rangée du haut : trou, LED, numéro. Rangée du bas : numéro, LED, trou. */
+.port--haut .port__trou { order: 1; }
+.port--haut .led { order: 2; }
+.port--haut .port__numero { order: 3; }
+.port--bas .port__numero { order: 1; }
+.port--bas .led { order: 2; }
+.port--bas .port__trou { order: 3; }
+
+.port__numero {
+  font-size: max(9px, .85cqw);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--serigraphie);
+  /* trait de la couleur du VLAN du port */
+  padding-bottom: .12cqw;
+  border-bottom: max(2px, .2cqw) solid var(--vlan, transparent);
+  min-width: 1.6cqw;
+  text-align: center;
+}
+.port--trunk .port__numero {
+  border-image: repeating-linear-gradient(90deg, var(--ruban) 0 3px, #1b1d20 3px 6px) 1;
+}
+
+.port__trou {
+  display: block;
+  width: 3.1cqw;
+  height: 2.45cqw;
+  background:
+    /* les 8 contacts dorés au fond du connecteur */
+    linear-gradient(90deg, #8c7a48 0 45%, transparent 45%) 50% 78% / 9% 16% repeat-x,
+    #08090a;
+  box-shadow: inset 0 2px 3px #000;
+  /* forme du RJ45 avec l'encoche du clip */
+  clip-path: polygon(0 22%, 32% 22%, 32% 0, 68% 0, 68% 22%, 100% 22%, 100% 100%, 0 100%);
+}
+/* Rangée du bas : connecteur tête-bêche, clip vers le bas */
+.port--bas .port__trou {
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 68% 78%, 68% 100%, 32% 100%, 32% 78%, 0 78%);
+  background-position: 50% 22%, 0 0;
+}
+.port:hover .port__trou { box-shadow: inset 0 0 0 2px rgb(241 240 232 / .5); }
+.port--choisi { box-shadow: 0 0 0 2px var(--ruban); background: rgb(241 240 232 / .08); }
+.port--choisi .port__numero { color: var(--ruban); }
+.port--coupe .port__numero { color: #6c7278; text-decoration: line-through; }
+
+/* ---- Uplinks Gigabit : RJ45 + cage SFP ---- */
+.bloc-uplinks {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .8cqw;
+  border-left: 1px solid #34383d;
+}
+.uplink { display: flex; align-items: center; gap: .3cqw; }
+.sfp {
+  width: 1.7cqw;
+  height: 2.9cqw;
+  border: 1px solid #7b8188;
+  background: linear-gradient(#0b0c0d, #16181a);
+}
+
+/* ---- Port console (ouvre la running-config) ---- */
+.port-console {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .3cqw;
+  border: 0;
+  background: none;
+  font-size: max(8px, .72cqw);
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: #79b7e4;
+  cursor: pointer;
+}
+.port-console .port__trou {
+  width: 2.6cqw;
+  height: 2.2cqw;
+  box-shadow: inset 0 0 0 2px #3f7fb0, inset 0 2px 3px #000;
+}
+.port-console:hover { color: #a9d4f4; }
+
+/* ---------------------------------------------------------------------
+   Plan de travail : fiche + VLAN
+   --------------------------------------------------------------------- */
+
+.plan-de-travail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr);
+  gap: 36px;
+  padding: 18px 40px 40px;
+  border-top: 1px solid var(--trait);
+}
+@media (max-width: 900px) {
+  .plan-de-travail { grid-template-columns: 1fr; padding: 18px 16px 32px; }
+}
+
+.fiche__surtitre {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--texte-doux);
+}
+.fiche__geant {
+  margin: 0;
+  font-weight: 700;
+  font-size: clamp(84px, 11vw, 168px);
+  line-height: .82;
+  letter-spacing: -.01em;
+  color: #f4f5f6;
+}
+.fiche__resume { margin: 14px 0 22px; font-size: 20px; max-width: 46ch; }
+
+/* Étiquette signalétique : plaque argentée, texte noir */
+.signaletique {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 18px;
+  max-width: 620px;
+  margin: 0;
+  padding: 14px 18px;
+  background: linear-gradient(170deg, #d3d6d9, #b5b9bd);
+  color: #15171a;
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  box-shadow: 0 2px 0 #6f757b, 0 8px 18px rgb(0 0 0 / .4);
+}
+.signaletique dt { font-weight: 600; text-transform: uppercase; font-size: 11px; padding-top: 1px; }
+.signaletique dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ---- Fiche d'un port ---- */
+.fiche-port__entete { margin-bottom: 18px; }
+.fiche-port__statut {
+  margin: 12px 0 6px;
+  font-size: 22px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fiche-port__statut::before {
+  content: '';
+  width: 12px;
+  height: 8px;
+  background: var(--led-eteinte);
+}
+.fiche-port__statut--relie::before { background: var(--led-verte); box-shadow: 0 0 8px var(--led-verte); }
+.ruban--petit { font-size: 17px; margin-left: 8px; }
+
+.compteurs {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 28px;
+  padding: 18px 0;
+  border-top: 1px solid var(--trait);
+  border-bottom: 1px solid var(--trait);
+}
+@media (max-width: 700px) { .compteurs { grid-template-columns: 1fr; } }
+.compteurs__debits { display: grid; gap: 18px; }
+.debit p { margin: 0; }
+.debit__sens { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--texte-doux); }
+.debit__valeur { font-size: 46px; font-weight: 700; line-height: 1; }
+.debit__pct { font-family: var(--mono); font-size: 12px; color: var(--texte-doux); }
+.reglette {
+  position: relative;
+  height: 12px;
+  margin: 6px 0 5px;
+  background:
+    repeating-linear-gradient(90deg, #4a5056 0 1px, transparent 1px 10%) 0 0 / 100% 100%,
+    #101214;
+  border: 1px solid #4a5056;
+}
+.reglette__remplie {
+  position: absolute;
+  inset: 2px auto 2px 0;
+  background: var(--led-verte);
+  box-shadow: 0 0 8px var(--led-verte);
+}
+.compteurs__detail {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 4px 18px;
+  margin: 0;
+  font-size: 16px;
+}
+.compteurs__detail dt { color: var(--texte-doux); }
+.compteurs__detail dd { margin: 0; font-family: var(--mono); font-size: 13px; padding-top: 2px; }
+
+/* ---- Formulaire du port ---- */
+.titre-section {
+  margin: 0 0 6px;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.form-port { display: grid; gap: 16px; padding-top: 20px; max-width: 760px; }
+.form-port fieldset { border: 0; padding: 0; margin: 0; }
+.form-port legend {
+  padding: 0 0 6px;
+  font-size: 14px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--texte-doux);
+}
+.interrupteur-mode label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 22px;
+  font-size: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Choix du VLAN = choisir un cordon */
+.choix-cordons { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.choix-cordons legend { width: 100%; }
+.choix-cordon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 34px;
+  border: 1px solid #4a5056;
+  border-radius: 2px;
+  cursor: pointer;
+}
+/* le bout de cordon */
+.choix-cordon::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 18px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 4px;
+  background: var(--cordon);
+}
+.choix-cordon input { position: absolute; opacity: 0; pointer-events: none; }
+.choix-cordon__id { font-weight: 700; font-size: 19px; }
+.choix-cordon__nom { color: var(--texte-doux); }
+.choix-cordon:has(input:checked) {
+  background: var(--cordon);
+  border-color: var(--cordon);
+  color: var(--sur-cordon);
+}
+.choix-cordon:has(input:checked) .choix-cordon__nom { color: var(--sur-cordon); }
+.choix-cordon:has(input:checked)::before { background: var(--sur-cordon); }
+.choix-cordon:has(input:focus-visible) { outline: 2px solid var(--ruban); outline-offset: 2px; }
+
+.choix-trunk__liste { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; }
+.case { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.case--grande { font-size: 19px; font-weight: 600; }
+.champ { display: grid; gap: 5px; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--texte-doux); }
+.champ select, .champ input { letter-spacing: 0; text-transform: none; color: var(--texte); }
+.choix-trunk .champ { display: inline-flex; align-items: center; gap: 10px; }
+
+/* La description se tape directement sur le ruban */
+.champ--ruban input {
+  max-width: 460px;
+  padding: 6px 12px;
+  border: 0;
+  background: var(--ruban);
+  color: #111;
+  font-family: var(--etroite);
+  font-weight: 700;
+  font-size: 21px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .6);
+}
+.champ--ruban input::placeholder { color: #8a8a82; font-weight: 500; }
+.champ--ruban input:user-invalid { box-shadow: 0 0 0 2px var(--led-orange); }
+
+.apercu__titre { margin: 4px 0 -8px; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--texte-doux); }
+.apercu {
+  margin: 0;
+  padding: 12px 14px;
+  background: #0d0f11;
+  border-left: 3px solid #3f7fb0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.form-port__boutons .bouton { font-size: 19px; padding: 9px 26px; }
+.form-message { margin: 0; min-height: 1.4em; font-family: var(--mono); font-size: 13px; color: var(--texte-doux); }
+.form-message--erreur { color: var(--led-orange); }
+
+/* ---------------------------------------------------------------------
+   VLAN : une bobine de câble par VLAN
+   --------------------------------------------------------------------- */
+
+.aide { margin: 0 0 14px; color: var(--texte-doux); }
+.liste-bobines { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 4px; }
+.bobine {
+  display: grid;
+  grid-template-columns: 46px 54px 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid #2b2f34;
+}
+/* La bobine vue de côté : spires du câble autour d'un moyeu */
+.bobine::before {
+  content: '';
+  grid-column: 1;
+  grid-row: 1 / 3;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #0c0d0f 0 6px, #55595e 6px 8px, transparent 8.5px),
+    repeating-radial-gradient(circle, var(--cordon) 0 2.6px, rgb(0 0 0 / .45) 2.6px 3.4px);
+  box-shadow: 0 0 0 2px #2d3136;
+}
+.bobine__id { grid-column: 2; grid-row: 1 / 3; font-size: 34px; font-weight: 700; line-height: 1; }
+.bobine__nom { grid-column: 3; grid-row: 1; font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
+.bobine__ports { grid-column: 4; grid-row: 1 / 3; font-family: var(--mono); font-size: 12px; color: var(--texte-doux); }
+.bobine__couleur { grid-column: 3; grid-row: 2; font-size: 14px; color: var(--texte-doux); }
+
+.nouvelle-bobine {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 10px 12px;
+  align-items: end;
+  padding: 16px;
+  border: 1px dashed #535960;
+}
+.nouvelle-bobine h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.nouvelle-bobine label { display: grid; gap: 4px; font-size: 14px; color: var(--texte-doux); }
+.nouvelle-bobine input { width: 100%; }
+.nouvelle-bobine .bouton { grid-column: 1 / -1; justify-self: start; }
+
+/* ---------------------------------------------------------------------
+   Journal façon syslog
+   --------------------------------------------------------------------- */
+
+.journal {
+  margin-top: auto;
+  padding: 10px 40px 14px;
+  background: #0d0f11;
+  border-top: 1px solid var(--trait);
+  max-height: 168px;
+  overflow-y: auto;
+}
+.journal ol { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 12px; line-height: 1.75; }
+.journal li { color: #b9bec4; }
+.journal .horodatage { color: #6d747b; }
+.journal .niveau-5 .code { color: var(--ruban); }
+.journal .niveau-3 .code, .journal .niveau-3 { color: var(--led-orange); }
+
+/* ---------------------------------------------------------------------
+   Console (running-config)
+   --------------------------------------------------------------------- */
+
+.console {
+  margin: 0 0 0 auto;
+  width: min(760px, 96vw);
+  height: 100vh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-left: 3px solid #3f7fb0;
+  background: #0d0f11;
+  color: var(--texte);
+}
+.console::backdrop { background: rgb(5 6 7 / .6); }
+.console header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: #15181b;
+  border-bottom: 1px solid var(--trait);
+}
+.console h2 { margin: 0; font-family: var(--mono); font-size: 15px; font-weight: 600; color: #a9d4f4; }
+.console pre { margin: 0; padding: 16px 20px 40px; font-family: var(--mono); font-size: 12.5px; line-height: 1.65; }
+.ligne-config { display: block; white-space: pre; min-height: 1.65em; }
+.ligne-config--sep { color: #59616a; }
+.ligne-config[style] { color: var(--cordon); }
+.ligne-config--interface {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: #e9ebed;
+  cursor: pointer;
+}
+.ligne-config--interface:hover { background: rgb(241 240 232 / .1); text-decoration: underline; }
+
+/* ---------------------------------------------------------------------
+   Petits écrans : montants plus fins, en-tête sur plusieurs lignes.
+   La façade garde ses proportions : on la fait défiler de côté.
+   --------------------------------------------------------------------- */
+@media (max-width: 700px) {
+  .baie { grid-template-columns: 12px minmax(0, 1fr) 12px; }
+  .obturateur { flex-wrap: wrap; gap: 8px 12px; }
+  .obturateur .vis { display: none; }
+  .titre { font-size: 32px; }
+  .actions-globales { margin-left: 0; justify-content: flex-start; }
+  .journal { padding: 10px 14px; }
+  .signaletique { grid-template-columns: 1fr; }
+  .signaletique dd { margin-bottom: 6px; }
+}
