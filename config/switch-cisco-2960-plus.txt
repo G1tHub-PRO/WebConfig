@@ -173,5 +173,9 @@ NOTES POUR LE CODE NODE.JS :
   - Mettre IP, utilisateur et mot de passe dans un fichier .env (non
     commite, ajoute au .gitignore), jamais en dur dans le code.
   - Si le SSH est refuse depuis une autre machine pour tester, c'est
-    normal : l'ACL n'autorise que le serveur API. Ajouter une ligne
-    "permit host <IP>" dans ACL-SSH-API si besoin.
+    normal : l'ACL n'autorise que le serveur API. Pour autoriser une autre
+    IP, l'inserer AVANT le "deny any" (sequence 20) avec un numero plus
+    petit, sinon elle ne sert a rien :
+      ip access-list standard ACL-SSH-API
+       15 permit host <IP>
+    Verifier l'ordre avec "show access-lists ACL-SSH-API".
