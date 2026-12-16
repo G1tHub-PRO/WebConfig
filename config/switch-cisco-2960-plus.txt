@@ -1,5 +1,5 @@
 =====================================================================
- WebConfig - Configuration de base d'un switch Cisco 2960
+ WebConfig - Configuration de base d'un switch Cisco 2960 Plus (2960+)
  But : rendre le switch administrable par le serveur API Node.js en SSH
 =====================================================================
 
@@ -34,6 +34,19 @@ autorisee pour le projet) :
   au reseau 172.20.0.0/16 (prise murale ou switch de la salle) doit etre
   en acces VLAN 99 (comme Fa0/24 ci-dessous), sinon la passerelle
   172.20.1.1 ne sera pas joignable.
+
+COMPATIBILITE 2960 PLUS (a verifier avec "show version" et "show ip int brief") :
+
+  - Les commandes de ce fichier sont les memes sur 2960 et 2960 Plus
+    (IOS 15.x, LAN Base).
+  - SSH : l'image IOS doit contenir "k9" (ex. c2960-lanbasek9-mz...).
+    C'est le cas d'origine sur les 2960 Plus. Si "show version" ne montre
+    pas k9, la commande "crypto key generate rsa" n'existe pas : il faut
+    une image k9.
+  - Noms des ports : 2960+24TC-L -> Fa0/1 a Fa0/24 + Gi0/1, Gi0/2
+                     2960+48TC-L -> Fa0/1 a Fa0/48 + Gi0/1, Gi0/2
+    Sur un 48 ports, on peut utiliser Fa0/48 a la place de Fa0/24.
+  - Gi0/1 et Gi0/2 sont des ports mixtes (cuivre ou SFP) sur les modeles TC.
 
 Utilisation : se connecter en console (9600 bauds), copier le bloc
 ci-dessous apres avoir remplace les valeurs, puis faire les verifications.
