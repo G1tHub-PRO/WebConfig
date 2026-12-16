@@ -43,10 +43,13 @@ COMPATIBILITE 2960 PLUS (a verifier avec "show version" et "show ip int brief") 
     C'est le cas d'origine sur les 2960 Plus. Si "show version" ne montre
     pas k9, la commande "crypto key generate rsa" n'existe pas : il faut
     une image k9.
-  - Noms des ports : 2960+24TC-L -> Fa0/1 a Fa0/24 + Gi0/1, Gi0/2
-                     2960+48TC-L -> Fa0/1 a Fa0/48 + Gi0/1, Gi0/2
-    Sur un 48 ports, on peut utiliser Fa0/48 a la place de Fa0/24.
-  - Gi0/1 et Gi0/2 sont des ports mixtes (cuivre ou SFP) sur les modeles TC.
+  - Modele du projet : 24 ports FastEthernet (Fa0/1 a Fa0/24) + 4 prises
+    Gigabit, image k9 confirmee.
+  - Sur les 2960 Plus 24TC, les 4 prises Gigabit sont souvent 2 ports
+    "mixtes" (2 RJ45 + 2 SFP) qui n'apparaissent que comme Gi0/1 et Gi0/2.
+    Verifier avec "show ip interface brief" : si Gi0/3 et Gi0/4 existent,
+    ce sont de vrais ports en plus. Dans les deux cas, Fa0/24 et Gi0/1
+    utilises ci-dessous existent bien.
 
 Utilisation : se connecter en console (9600 bauds), copier le bloc
 ci-dessous apres avoir remplace les valeurs, puis faire les verifications.
