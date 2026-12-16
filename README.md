@@ -1,17 +1,26 @@
 # WebConfig
 
-Application web pour **gérer et configurer un ou plusieurs switchs Cisco Catalyst 2960** à travers des API, sans passer à la main par la console de chaque switch.
+Application web pour **gérer et configurer un ou plusieurs switchs Cisco Catalyst 2960 Plus** à travers des API, sans passer à la main par la console de chaque switch.
 
-> 🚧 **Projet en cours** : le serveur API est en place (dossier [`api/`](api/)), le serveur web reste à faire.
+## Avancement
+
+| Partie | État | Où |
+|---|---|---|
+| Configuration de base des switchs (SSH, VLAN 99, ACL) | ✅ Prête | [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) |
+| Serveur API Node.js (6 API + simulateur de switch + tests) | ✅ Prêt | [`api/`](api/) |
+| Serveur Web Node.js (interface utilisateur) | 🚧 À faire | |
 
 ## Sommaire
 
 - [Architecture](#architecture)
+- [Plan d'adressage](#plan-dadressage)
 - [Cas d'utilisation](#cas-dutilisation)
-- [Fonctionnement détaillé](#fonctionnement-détaillé)
 - [API](#api)
-- [Technologies](#technologies)
-- [Installation et lancement](#installation-et-lancement)
+- [Fonctionnement détaillé](#fonctionnement-détaillé)
+- [Organisation du serveur API](#organisation-du-serveur-api)
+- [Démarrage rapide](#démarrage-rapide)
+- [Sécurité](#sécurité)
+- [Structure du dépôt](#structure-du-dépôt)
 - [Modifier les diagrammes](#modifier-les-diagrammes)
 - [Équipe](#équipe)
 - [Contribuer](#contribuer)
@@ -24,13 +33,45 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 | Élément | Rôle |
 |---|---|
 | **Poste client** | L'utilisateur ouvre l'application dans son navigateur. |
-| **Serveur Web (Node.js)** | Fournit l'interface web et transmet les demandes au serveur API. |
-| **Serveur API (Node.js)** | Reçoit les demandes, se connecte aux switchs en SSH, envoie les commandes IOS et renvoie les résultats. |
-| **Switchs Cisco 2960** | Les équipements à configurer, joignables en SSH. |
+| **Serveur Web (Node.js)** | Fournit l'interface web et appelle le serveur API. Le navigateur ne parle jamais directement à l'API. |
+| **Serveur API (Node.js)** | Reçoit les demandes en HTTP/JSON, se connecte aux switchs en SSH, envoie les commandes IOS et renvoie les résultats en JSON. |
+| **Switchs Cisco 2960 Plus** | 24 ports FastEthernet + 2 ports Gigabit, IOS 15 avec image k9 (SSH). Administrés par le VLAN 99. |
+
+## Plan d'adressage
+
+Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule la plage `172.20.220.X` est utilisée par le projet.
+
+| Adresse | Machine |
+|---|---|
+| `172.20.1.1` | Passerelle (existante) |
+| `172.20.220.10` | Serveur API (port 3000) |
+| `172.20.220.20` | Serveur Web |
+| `172.20.220.11` | SW1 (interface VLAN 99) |
+| `172.20.220.12` | SW2 (interface VLAN 99) |
+| `172.20.220.13` à `.19` | Switchs suivants |
+| `172.20.220.30` et + | Postes de test / clients |
 
 ## Cas d'utilisation
 
 ![Diagramme de cas d'utilisation](docs/images/cas-utilisation.png)
+
+## API
+
+`:nom` est le nom du switch (`SW1`, `SW2`…). Toutes les routes sauf `/api/sante` demandent l'en-tête `X-API-Key`.
+
+| API | Route | Commandes IOS utilisées |
+|---|---|---|
+| Liste des switchs | `GET /api/switchs` | aucune |
+| Voir les infos | `GET /api/switchs/:nom/infos` | `show version`, `show ip interface brief`, `show vlan brief` |
+| Voir la configuration | `GET /api/switchs/:nom/config` | `show running-config` |
+| Vitesse et utilisation des ports | `GET /api/switchs/:nom/ports` | `show interfaces status`, `show interfaces` |
+| Créer un VLAN | `POST /api/switchs/:nom/vlans` | `vlan <id>`, `name <nom>` |
+| Configurer une interface | `PATCH /api/switchs/:nom/interfaces` | `interface <port>`, `switchport …`, `description …`, `shutdown` / `no shutdown` |
+| Sauvegarder | `POST /api/switchs/:nom/sauvegarder` | `write memory` |
+
+Les modifications ne sont pas sauvegardées automatiquement : il faut appeler `/sauvegarder` pour qu'elles survivent à un redémarrage du switch.
+
+Exemples, format JSON des réponses et codes d'erreur : [api/README.md](api/README.md).
 
 ## Fonctionnement détaillé
 
@@ -42,40 +83,66 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 
 ![Diagramme de séquence : voir la configuration](docs/images/sequence-voir-config.png)
 
-## API
+### Vitesse et utilisation des ports
 
-| API | Route | Commandes IOS utilisées |
-|---|---|---|
-| Créer un VLAN | `POST /api/switchs/:nom/vlans` | `vlan <id>`, `name <nom>` |
-| Configurer une interface | `PATCH /api/switchs/:nom/interfaces` | `interface <port>`, `switchport …`, `shutdown` / `no shutdown` |
-| Voir la configuration | `GET /api/switchs/:nom/config` | `show running-config` |
-| Voir les infos | `GET /api/switchs/:nom/infos` | `show version`, `show ip interface brief`, `show vlan brief` |
-| Vitesse et utilisation des ports | `GET /api/switchs/:nom/ports` | `show interfaces status`, `show interfaces` |
-| Sauvegarder | `POST /api/switchs/:nom/sauvegarder` | `write memory` |
+![Diagramme de séquence : vitesse et utilisation des ports](docs/images/sequence-voir-ports.png)
 
-Détails, exemples et format JSON : [api/README.md](api/README.md).
+## Organisation du serveur API
 
-## Technologies
+![Diagramme de composants du serveur API](docs/images/composants-api.png)
 
-- [Node.js](https://nodejs.org/) pour le serveur API et le serveur Web
-- SSH pour la communication avec les switchs
-- Serveur API : [Express 5](https://expressjs.com/), [ssh2](https://github.com/mscdex/ssh2), [dotenv](https://github.com/motdotla/dotenv)
-- Serveur web : _à choisir_
+Pour ajouter une API : une fonction dans `cisco/commandes.js`, si besoin une fonction d'analyse dans `cisco/analyse.js`, la route dans `routes/switchs.js`, et un test dans `api/test/`.
 
-## Installation et lancement
+## Démarrage rapide
 
-Serveur API (Node.js 20+) :
+### 1. Préparer les switchs
+
+Se connecter en console (9600 bauds) et coller le bloc de [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) après avoir remplacé les valeurs d'exemple (nom, IP, mots de passe). Le fichier liste aussi les vérifications à faire.
+
+### 2. Lancer le serveur API
+
+Node.js 20 ou plus récent :
 
 ```bash
 cd api
 npm install
-cp .env.example .env   # remplir les identifiants (jamais commités)
+cp .env.example .env   # remplir la clé d'API et le mot de passe SSH
 npm start
 ```
 
-Sans switch sous la main : `npm run simulateur` lance un faux switch SSH (voir [api/README.md](api/README.md)). Tests : `npm test`.
+### 3. Tester sans switch
 
-Serveur web : _à venir_.
+Un simulateur imite un switch 2960 Plus en SSH, pour développer sans matériel :
+
+```bash
+cd api
+npm run simulateur     # faux switch sur 127.0.0.1:2222
+npm test               # tests automatiques
+```
+
+Réglages du `.env` pour brancher l'API sur le simulateur : voir [api/README.md](api/README.md#tester-sans-switch--le-simulateur).
+
+### 4. Serveur Web
+
+_À venir._
+
+## Sécurité
+
+- **Mots de passe** : uniquement dans `api/.env`, qui est ignoré par Git. Ne jamais commiter de vrai mot de passe, ni dans le `.env` ni dans la config des switchs.
+- **Clé d'API** : partagée entre le serveur web et le serveur API (en-tête `X-API-Key`).
+- **SSH restreint** : sur chaque switch, l'ACL `ACL-SSH-API` n'autorise le SSH que depuis le serveur API (`172.20.220.10`).
+- **Pas d'injection de commandes** : toutes les valeurs reçues sont vérifiées avant d'être envoyées au switch.
+- **Ports et VLAN protégés** : l'API refuse de toucher à `Fa0/24` (lien vers le serveur API), `Gi0/1` (uplink) et aux VLAN 1 et 99 (management), pour ne pas couper son propre accès.
+
+## Structure du dépôt
+
+| Dossier / fichier | Contenu |
+|---|---|
+| [`api/`](api/) | Serveur API Node.js, simulateur de switch et tests |
+| [`config/`](config/) | Configuration de base à coller sur les switchs |
+| [`docs/diagrams/`](docs/diagrams/) | Sources des diagrammes UML (PlantUML) |
+| [`docs/images/`](docs/images/) | Diagrammes générés (PNG) |
+| `web/` | Serveur Web, _à venir_ |
 
 ## Modifier les diagrammes
 

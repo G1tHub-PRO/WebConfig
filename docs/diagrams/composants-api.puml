@@ -1,0 +1,29 @@
+@startuml composants-api
+!include _style.iuml
+title Diagramme de composants — Serveur API (dossier api/)
+
+component "server.js\n(point d'entrée)" as server
+component "config.js\n(.env + switchs.json)" as config
+component "app.js\n(Express)" as app
+component "middlewares/auth.js\n(clé X-API-Key)" as auth
+component "routes/switchs.js\n(les routes)" as routes
+component "validation.js\n(listes blanches)" as valid
+component "cisco/commandes.js\n(commandes IOS)" as cmd
+component "cisco/analyse.js\n(sorties show -> JSON)" as analyse
+component "ssh/file-attente.js\n(1 session par switch)" as file
+component "ssh/dialogue.js\n(envoi, attente du prompt)" as dial
+component "ssh/connexion.js\n(ssh2)" as conn
+component "middlewares/erreurs.js\n(codes HTTP)" as err
+
+server --> config
+server --> app
+app --> auth
+app --> routes
+app --> err
+routes --> valid
+routes --> cmd
+routes --> analyse
+routes --> file
+file --> dial
+dial --> conn
+@enduml

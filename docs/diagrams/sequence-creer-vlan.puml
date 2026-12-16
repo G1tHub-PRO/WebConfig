@@ -5,27 +5,40 @@ autonumber
 
 actor "Administrateur" as admin
 participant "Navigateur" as nav
-participant "Serveur Web\n(Node.js)" as web
-participant "Serveur API\n(Node.js)" as api
-participant "Switch\nCisco 2960" as sw
+participant "Serveur Web\n172.20.220.20" as web
+participant "Serveur API\n172.20.220.10" as api
+participant "Switch SW1\n172.20.220.11" as sw
 
 admin -> nav : Saisit le n° et le nom du VLAN
 nav -> web : Envoie le formulaire
-web -> api : Demande de création du VLAN\n(switch, id, nom)
-api -> api : Vérifie les données\n(id entre 1 et 4094)
-api -> sw : Ouvre une session SSH
+web -> api : POST /api/switchs/SW1/vlans\nX-API-Key + {"id": 10, "nom": "ELEVES"}
+api -> api : Vérifie la clé et les données\n(VLAN 2 à 1001, pas le 99)
+api -> api : Attend son tour\n(une session à la fois par switch)
+api -> sw : Ouvre une session SSH (api-admin)
 activate sw
-api -> sw : configure terminal\nvlan <id>\nname <nom>\nend
-sw --> api : Résultat des commandes
+api -> sw : terminal length 0\nconfigure terminal\nvlan 10\nname ELEVES\nend
+sw --> api : Sortie des commandes
 api -> sw : Ferme la session SSH
 deactivate sw
 
 alt Succès
-  api --> web : VLAN créé
+  api --> web : 201 VLAN créé
   web --> nav : Message de confirmation
-else Erreur (SSH ou commande refusée)
-  api --> web : Message d'erreur
+else Donnée invalide ou VLAN protégé
+  api --> web : 400 / 403 + message
+  web --> nav : Affiche l'erreur
+else Commande refusée par le switch
+  api --> web : 422 + sortie du switch
+  web --> nav : Affiche l'erreur
+else Switch injoignable
+  api --> web : 502 / 504
   web --> nav : Affiche l'erreur
 end
 nav --> admin : Affiche le résultat
+
+note over api, sw
+  Pas de sauvegarde automatique :
+  POST /api/switchs/SW1/sauvegarder
+  envoie "write memory".
+end note
 @enduml
