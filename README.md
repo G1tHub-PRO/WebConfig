@@ -2,14 +2,14 @@
 
 Application web pour **gérer et configurer un ou plusieurs switchs Cisco Catalyst 2960** à travers des API, sans passer à la main par la console de chaque switch.
 
-> 🚧 **Projet en phase de planification** : il n'y a pas encore de code. Ce README décrit ce qui est prévu et sera complété au fur et à mesure.
+> 🚧 **Projet en cours** : le serveur API est en place (dossier [`api/`](api/)), le serveur web reste à faire.
 
 ## Sommaire
 
 - [Architecture](#architecture)
 - [Cas d'utilisation](#cas-dutilisation)
 - [Fonctionnement détaillé](#fonctionnement-détaillé)
-- [API prévues](#api-prévues)
+- [API](#api)
 - [Technologies](#technologies)
 - [Installation et lancement](#installation-et-lancement)
 - [Modifier les diagrammes](#modifier-les-diagrammes)
@@ -42,26 +42,40 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 
 ![Diagramme de séquence : voir la configuration](docs/images/sequence-voir-config.png)
 
-## API prévues
+## API
 
-| API | Rôle | Commandes IOS utilisées |
+| API | Route | Commandes IOS utilisées |
 |---|---|---|
-| Créer un VLAN | Créer un nouveau VLAN sur un switch | `vlan <id>`, `name <nom>` |
-| Configurer une interface | Modifier un port (access/trunk, VLAN, description, activation…) | `interface <port>`, `switchport …`, `shutdown` / `no shutdown` |
-| Voir la configuration | Afficher la configuration du switch | `show running-config` |
-| Voir les infos | Afficher les infos générales du switch | `show version`, `show ip interface brief`, `show vlan brief` |
+| Créer un VLAN | `POST /api/switchs/:nom/vlans` | `vlan <id>`, `name <nom>` |
+| Configurer une interface | `PATCH /api/switchs/:nom/interfaces` | `interface <port>`, `switchport …`, `shutdown` / `no shutdown` |
+| Voir la configuration | `GET /api/switchs/:nom/config` | `show running-config` |
+| Voir les infos | `GET /api/switchs/:nom/infos` | `show version`, `show ip interface brief`, `show vlan brief` |
+| Vitesse et utilisation des ports | `GET /api/switchs/:nom/ports` | `show interfaces status`, `show interfaces` |
+| Sauvegarder | `POST /api/switchs/:nom/sauvegarder` | `write memory` |
 
-Les routes exactes (URL, méthodes HTTP, format JSON) restent à définir.
+Détails, exemples et format JSON : [api/README.md](api/README.md).
 
 ## Technologies
 
 - [Node.js](https://nodejs.org/) pour le serveur API et le serveur Web
 - SSH pour la communication avec les switchs
-- Framework web et bibliothèque SSH : _à choisir_
+- Serveur API : [Express 5](https://expressjs.com/), [ssh2](https://github.com/mscdex/ssh2), [dotenv](https://github.com/motdotla/dotenv)
+- Serveur web : _à choisir_
 
 ## Installation et lancement
 
-_À compléter quand le code sera en place._
+Serveur API (Node.js 20+) :
+
+```bash
+cd api
+npm install
+cp .env.example .env   # remplir les identifiants (jamais commités)
+npm start
+```
+
+Sans switch sous la main : `npm run simulateur` lance un faux switch SSH (voir [api/README.md](api/README.md)). Tests : `npm test`.
+
+Serveur web : _à venir_.
 
 ## Modifier les diagrammes
 

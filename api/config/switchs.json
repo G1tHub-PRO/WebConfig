@@ -1,0 +1,4 @@
+[
+  { "nom": "SW1", "ip": "172.20.220.11", "description": "Switch 1 - 2960 Plus 24 ports" },
+  { "nom": "SW2", "ip": "172.20.220.12", "description": "Switch 2 - 2960 Plus 24 ports" }
+]
