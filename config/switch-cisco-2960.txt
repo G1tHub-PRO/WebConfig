@@ -8,15 +8,32 @@ VALEURS EXEMPLES A ADAPTER (ne jamais commiter les vrais mots de passe) :
   Nom du switch ............ SW1                 (SW2, SW3... pour les autres)
   Domaine .................. webconfig.local
   VLAN de management ....... 99  (nom MGMT)
-  IP du switch ............. 192.168.99.11 /24   (192.168.99.12 pour SW2...)
-  Passerelle ............... 192.168.99.1
-  IP du serveur API ........ 192.168.99.10       (seule IP autorisee en SSH)
+  IP du switch ............. 172.20.220.11 /16  (172.20.220.12 pour SW2...)
+  Passerelle ............... 172.20.1.1
+  IP du serveur API ........ 172.20.220.10      (seule IP autorisee en SSH)
   Utilisateur API .......... api-admin  (privilege 15)
   MOT_DE_PASSE_ENABLE ...... a remplacer
   MOT_DE_PASSE_API ......... a remplacer (a mettre dans le .env du serveur API)
   MOT_DE_PASSE_CONSOLE ..... a remplacer
   Port vers le serveur API . FastEthernet0/24 (acces VLAN 99)
   Port uplink .............. GigabitEthernet0/1 (trunk, si plusieurs switchs)
+
+PLAN D'ADRESSAGE (reseau 172.20.0.0/16, seule la plage 172.20.220.X est
+autorisee pour le projet) :
+
+  172.20.1.1 ............... passerelle (deja existante, ne pas utiliser)
+  172.20.220.10 ............ serveur API Node.js
+  172.20.220.20 ............ serveur Web Node.js
+  172.20.220.11 ............ SW1
+  172.20.220.12 ............ SW2
+  172.20.220.13 ... .19 .... switchs suivants
+  172.20.220.30 et + ....... postes de test / clients si besoin
+  Masque partout ........... 255.255.0.0 (/16)
+
+  Remarque : le VLAN 99 est local au switch. Le port qui relie le switch
+  au reseau 172.20.0.0/16 (prise murale ou switch de la salle) doit etre
+  en acces VLAN 99 (comme Fa0/24 ci-dessous), sinon la passerelle
+  172.20.1.1 ne sera pas joignable.
 
 Utilisation : se connecter en console (9600 bauds), copier le bloc
 ci-dessous apres avoir remplace les valeurs, puis faire les verifications.
@@ -47,7 +64,7 @@ vlan 99
 
 interface vlan 99
  description Management WebConfig
- ip address 192.168.99.11 255.255.255.0
+ ip address 172.20.220.11 255.255.0.0
  no shutdown
  exit
 
@@ -58,7 +75,7 @@ interface vlan 1
  exit
 
 ! Switch de niveau 2 : passerelle par defaut
-ip default-gateway 192.168.99.1
+ip default-gateway 172.20.1.1
 
 ! ---- 4. Ports ----
 ! Port relie au serveur API (ou au reseau du serveur)
@@ -88,7 +105,7 @@ login block-for 120 attempts 5 within 60
 
 ! ---- 6. Restriction : seul le serveur API peut se connecter en SSH ----
 ip access-list standard ACL-SSH-API
- permit host 192.168.99.10
+ permit host 172.20.220.10
  deny any log
  exit
 
@@ -123,15 +140,15 @@ write memory
 VERIFICATIONS (sur le switch) :
 
   show ip ssh                 -> "SSH Enabled - version 2.0"
-  show ip interface brief     -> Vlan99 up/up avec 192.168.99.11
+  show ip interface brief     -> Vlan99 up/up avec 172.20.220.11
   show vlan brief             -> VLAN 99 MGMT, Fa0/24 dedans
   show running-config | section line vty
   show access-lists ACL-SSH-API
 
-TEST DEPUIS LE SERVEUR API (192.168.99.10) :
+TEST DEPUIS LE SERVEUR API (172.20.220.10) :
 
-  ping 192.168.99.11
-  ssh api-admin@192.168.99.11
+  ping 172.20.220.11
+  ssh api-admin@172.20.220.11
   -> on doit arriver directement en mode privilegie (prompt SW1#)
 
 NOTES POUR LE CODE NODE.JS :
