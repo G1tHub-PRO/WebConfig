@@ -452,10 +452,40 @@ input:user-invalid { border-color: var(--attention); }
   pointer-events: none;
   overflow: visible;
 }
-.cordon__ombre { fill: none; stroke: rgb(0 0 0 / .5); stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; }
-.cordon__gaine { fill: none; stroke-width: 4.5px; stroke-linecap: round; stroke-linejoin: round; }
+.cordon__ombre { fill: none; stroke: rgb(0 0 0 / .5); stroke-width: 7px; stroke-linejoin: round; }
+.cordon__gaine { fill: none; stroke-width: 4.5px; stroke-linejoin: round; }
 .cordon__rayure { fill: none; stroke: #1b1d20; stroke-width: 1.6px; stroke-dasharray: 2 6; }
-.cordon__manchon { stroke: rgb(0 0 0 / .45); stroke-width: 1px; }
+/* Fiche RJ45 posée au bout du câble (offset-path = le chemin du câble) */
+.cordon__fiche { offset-rotate: auto; offset-distance: 100%; }
+
+/* Branchement : le câble se déroule depuis le bord et la fiche glisse jusqu'au port.
+   Débranchement : la même chose à l'envers. --ecoule reprend l'animation en cours
+   quand la façade est redessinée. */
+@media (prefers-reduced-motion: no-preference) {
+  .cordon--branche .cordon__ombre, .cordon--branche .cordon__gaine,
+  .cordon--debranche .cordon__ombre, .cordon--debranche .cordon__gaine { stroke-dasharray: 1 1; }
+  .cordon--branche .cordon__ombre, .cordon--branche .cordon__gaine {
+    animation: cordon-deroule 1100ms cubic-bezier(.45,.05,.25,1) var(--ecoule, 0ms) both;
+  }
+  .cordon--branche .cordon__fiche {
+    animation: cordon-glisse 1100ms cubic-bezier(.45,.05,.25,1) var(--ecoule, 0ms) both;
+  }
+  .cordon--branche .cordon__rayure { animation: cordon-rayure 1100ms linear var(--ecoule, 0ms) both; }
+  .cordon--debranche .cordon__ombre, .cordon--debranche .cordon__gaine {
+    animation: cordon-deroule 1100ms cubic-bezier(.45,.05,.25,1) var(--ecoule, 0ms) reverse both;
+  }
+  .cordon--debranche .cordon__fiche {
+    animation: cordon-glisse 1100ms cubic-bezier(.45,.05,.25,1) var(--ecoule, 0ms) reverse both;
+  }
+  .cordon--debranche .cordon__rayure { animation: cordon-rayure 1100ms linear var(--ecoule, 0ms) reverse both; }
+}
+/* Sans animation : le câble débranché disparaît tout de suite */
+@media (prefers-reduced-motion: reduce) {
+  .cordon--debranche { display: none; }
+}
+@keyframes cordon-deroule { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes cordon-glisse { from { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } to { offset-distance: 100%; opacity: 1; } }
+@keyframes cordon-rayure { from, 90% { opacity: 0; } to { opacity: 1; } }
 
 /* ---- Façade : proportions d'un vrai 1U 19" (482,6 x 44,45 mm) ----
    Les tailles sont en cqw (% de la largeur de la façade) : tout grandit et

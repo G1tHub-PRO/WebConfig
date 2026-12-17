@@ -245,8 +245,19 @@ export function mettreAJour(unite, etat) {
   dessinerCordons(unite, ports);
 }
 
+// Branchement / débranchement animés (même animation que la présentation) :
+// la fiche glisse le long du câble jusqu'au port (ou en ressort) et s'assombrit
+// en s'enfonçant dans le trou. La façade est redessinée souvent (débits toutes
+// les 2 s) : on retient l'heure de début de chaque animation pour la reprendre
+// là où elle en était au lieu de la relancer.
+const DUREE_ANIM = 1100; // ms, comme dans la présentation
+const branchesConnus = new Map(); // switch -> Set des ports reliés au dernier dessin
+const geometries = new Map(); // switch -> Map port -> dessin du cordon (pour le débrancher)
+const animations = new Map(); // switch -> Map port -> { sens: 'branche'|'debranche', debut, geo }
+let numeroMasque = 0;
+
 /**
- * Dessine les cordons : du connecteur jusqu'au bord de la baie, en passant
+ * Dessine les cordons : du bord de la baie jusqu'au connecteur, en passant
  * par le passe-câbles. Chaque cordon a son "couloir" pour ne pas croiser les autres.
  */
 export function dessinerCordons(unite, ports) {
@@ -273,11 +284,11 @@ export function dessinerCordons(unite, ports) {
       haut: bouton.classList.contains('port--haut'),
       x: trou.left - boite.left + trou.width / 2,
       y: trou.top - boite.top + trou.height / 2,
-      largeur: trou.width,
-      hauteur: trou.height,
+      trou: { x: trou.left - boite.left, y: trou.top - boite.top, l: trou.width, h: trou.height },
     });
   }
 
+  const geos = new Map();
   const ECART = 5; // distance entre deux couloirs
   for (const haut of [true, false]) {
     const rangee = relies.filter((c) => c.haut === haut);
@@ -288,48 +299,120 @@ export function dessinerCordons(unite, ports) {
       groupe.forEach((c, i) => {
         // Le cordon le plus proche du bord prend le couloir le plus près de la façade
         const yCouloir = haut ? yHautFacade - 10 - i * ECART : yBasFacade + 10 + i * ECART;
-        calque.append(cordon(c, yCouloir, xBord, haut));
+        geos.set(c.port.port, geometrie(c, yCouloir, xBord, haut));
       });
     }
   }
+
+  // Ce qui a changé depuis le dernier dessin : câbles branchés, câbles retirés
+  const nom = unite.dataset.switch;
+  const maintenant = performance.now();
+  const enCours = animations.get(nom) ?? new Map();
+  animations.set(nom, enCours);
+  for (const [p, a] of enCours) if (maintenant - a.debut >= DUREE_ANIM) enCours.delete(p);
+  const avant = branchesConnus.get(nom);
+  if (avant) {
+    for (const p of geos.keys()) {
+      if (!avant.has(p)) enCours.set(p, { sens: 'branche', debut: maintenant });
+    }
+    for (const p of avant) {
+      const geo = geometries.get(nom)?.get(p);
+      if (!geos.has(p) && geo) enCours.set(p, { sens: 'debranche', debut: maintenant, geo });
+    }
+  }
+  // Un câble rebranché pendant qu'il sortait : on le dessine branché
+  for (const [p, a] of enCours) if (a.sens === 'debranche' && geos.has(p)) enCours.delete(p);
+  branchesConnus.set(nom, new Set(geos.keys()));
+  geometries.set(nom, geos);
+
+  for (const [p, geo] of geos) calque.append(cordon(geo, enCours.get(p), maintenant));
+  for (const a of enCours.values()) {
+    if (a.sens === 'debranche') calque.append(cordon(a.geo, a, maintenant));
+  }
 }
 
-/** Un cordon : la fiche RJ45 (manchon coloré) puis le câble arrondi. */
-function cordon(c, yCouloir, xBord, haut) {
+/** Le chemin du câble (du bord jusqu'au fond du trou) et ce qu'il faut pour le dessiner. */
+function geometrie(c, yCouloir, xBord, haut) {
   const trunk = c.port.vlan === 'trunk';
   const couleur = trunk ? '#e4e4dc' : couleurVlan(c.port.vlan).hex;
   const sens = haut ? -1 : 1;
   const rayon = Math.min(14, Math.abs(yCouloir - c.y) - 4);
   const versDroite = xBord > c.x;
   const xCourbe = c.x + (versDroite ? rayon : -rayon);
-  // Chemin : descente/montée verticale, quart de cercle, puis horizontale jusqu'au bord
+  // Fond du trou : la pointe de la fiche s'arrête là
+  const yFond = haut ? c.trou.y + c.trou.h - 1 : c.trou.y + 1;
+  // Chemin : horizontale depuis le bord, quart de cercle, puis droit dans le port
   const d = [
-    `M ${c.x} ${c.y}`,
-    `L ${c.x} ${yCouloir - sens * rayon}`,
-    `Q ${c.x} ${yCouloir} ${xCourbe} ${yCouloir}`,
-    `L ${xBord} ${yCouloir}`,
+    `M ${xBord} ${yCouloir}`,
+    `L ${xCourbe} ${yCouloir}`,
+    `Q ${c.x} ${yCouloir} ${c.x} ${yCouloir - sens * rayon}`,
+    `L ${c.x} ${yFond}`,
   ].join(' ');
+  return { d, couleur, trunk, haut, trou: c.trou, port: c.port.port };
+}
 
-  const groupe = svg('g', { class: 'cordon', 'data-cordon': c.port.port });
-  groupe.append(
-    svg('path', { d, class: 'cordon__ombre' }),
-    svg('path', { d, class: 'cordon__gaine', stroke: couleur }),
-  );
+/** "#rrggbb" éclairci ou assombri (f > 1 ou < 1). */
+function nuance(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  return '#' + [16, 8, 0]
+    .map((dec) => Math.max(0, Math.min(255, Math.round(((n >> dec) & 255) * f))).toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * Fiche RJ45 (même dessin que la présentation) : manchon de la couleur du câble,
+ * corps transparent, fils vus à travers, 8 contacts dorés, languette.
+ * Pointe en x = 0, tournée vers +x (le sens du câble) ; 42 unités de large.
+ */
+function ficheRj45(couleur) {
+  return [
+    svg('path', { d: 'M-96 -11 L-62 -15 L-62 15 L-96 11 Z', fill: nuance(couleur, 0.7) }), // manchon
+    svg('rect', { x: -64, y: -17, width: 20, height: 34, rx: 3, fill: couleur }), // manchon, bord
+    svg('rect', { x: -46, y: -21, width: 46, height: 42, rx: 2, fill: '#DCE3E6', 'fill-opacity': 0.9, stroke: '#8A979C', 'stroke-width': 2 }), // corps transparent
+    svg('rect', { x: -40, y: -14, width: 30, height: 28, fill: couleur, 'fill-opacity': 0.35 }), // fils vus à travers
+    ...Array.from({ length: 8 }, (_, k) =>
+      svg('rect', { x: -9, y: (-17 + k * 4.6).toFixed(1), width: 7, height: 2.2, fill: '#C9A34A' })), // contacts dorés
+    svg('path', { d: 'M-40 -21 L-40 -29 L-14 -25 L-14 -21 Z', fill: '#C4CDD1' }), // languette
+  ];
+}
+
+/** Un cordon : le câble arrondi puis la fiche RJ45 enfoncée dans le port. */
+function cordon(geo, anim, maintenant) {
+  const { d, couleur, trunk, haut, trou } = geo;
+  const groupe = svg('g', { class: 'cordon', 'data-cordon': geo.port });
+  if (anim) {
+    groupe.classList.add(`cordon--${anim.sens}`);
+    // Reprise de l'animation là où elle en était (délai négatif)
+    groupe.style.setProperty('--ecoule', `${-(maintenant - anim.debut)}ms`);
+  }
+
+  // Masque : ce qui entre dans le trou s'assombrit jusqu'au noir du fond
+  const id = `trou-cordon-${++numeroMasque}`;
+  const yBord = haut ? trou.y : trou.y + trou.h; // côté par où entre la fiche
+  const yFond = haut ? trou.y + trou.h : trou.y;
+  const degrade = svg('linearGradient', { id: `${id}-g`, gradientUnits: 'userSpaceOnUse', x1: 0, y1: yBord, x2: 0, y2: yFond },
+    svg('stop', { offset: 0, 'stop-color': '#fff' }),
+    svg('stop', { offset: 0.15, 'stop-color': '#fff' }),
+    svg('stop', { offset: 0.25, 'stop-color': '#999' }),
+    svg('stop', { offset: 0.7, 'stop-color': '#222' }),
+    svg('stop', { offset: 1, 'stop-color': '#000' }));
+  const masque = svg('mask', { id, maskUnits: 'userSpaceOnUse', x: -2000, y: -2000, width: 6000, height: 6000 },
+    svg('rect', { x: -2000, y: -2000, width: 6000, height: 6000, fill: '#fff' }),
+    degrade,
+    svg('rect', { x: trou.x, y: trou.y, width: trou.l, height: trou.h, fill: `url(#${id}-g)` }));
+
+  const cable = svg('g', { class: 'cordon__cable' },
+    svg('path', { d, class: 'cordon__ombre', pathLength: 1 }),
+    svg('path', { d, class: 'cordon__gaine', stroke: couleur, pathLength: 1 }));
   // Trunk : liseré noir pointillé, pour le distinguer d'un port d'accès
-  if (trunk) groupe.append(svg('path', { d, class: 'cordon__rayure' }));
-  // Le manchon de la fiche, qui sort du port
-  const l = c.largeur * 0.7;
-  const h = c.hauteur * 0.8;
-  groupe.append(
-    svg('rect', {
-      x: c.x - l / 2,
-      y: haut ? c.y - h * 0.75 : c.y - h * 0.25,
-      width: l,
-      height: h,
-      rx: 1.5,
-      class: 'cordon__manchon',
-      fill: couleur,
-    }),
-  );
+  if (trunk) cable.append(svg('path', { d, class: 'cordon__rayure' }));
+
+  // La fiche suit le chemin du câble ; à l'arrêt, elle est au bout (dans le port)
+  const echelle = (trou.l * 0.92) / 42;
+  const fiche = svg('g', { class: 'cordon__fiche' },
+    svg('g', { transform: `scale(${echelle.toFixed(3)})` }, ...ficheRj45(couleur)));
+  fiche.style.setProperty('offset-path', `path('${d}')`);
+
+  groupe.append(masque, svg('g', { mask: `url(#${id})` }, cable, fiche));
   return groupe;
 }
