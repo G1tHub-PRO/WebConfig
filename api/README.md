@@ -54,6 +54,14 @@ Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, tou
 | POST | `/api/switchs/:nom/vlans` | Créer un VLAN | `vlan <id>`, `name <nom>` |
 | PATCH | `/api/switchs/:nom/interfaces` | Configurer une interface | `interface …`, `switchport …`, `description …`, `shutdown` |
 | POST | `/api/switchs/:nom/sauvegarder` | Sauvegarder la config | `write memory` |
+| GET | `/api/protections` | Ports et VLAN protégés, VLAN de gestion | aucune |
+| POST | `/api/switchs` | Ajouter un switch (`nom`, `ip`, `utilisateur`, `motDePasse`, `description`) : la connexion SSH est testée avant d'enregistrer | `show version` |
+| DELETE | `/api/switchs/:nom` | Retirer un switch ajouté depuis le web | aucune |
+| DELETE | `/api/switchs/:nom/vlans/:id` | Supprimer un VLAN | `no vlan <id>` |
+| POST | `/api/switchs/:nom/commandes` | Console : `{ "commandes": "show vlan\nconf t\n..." }`, filtrées (voir plus bas) | celles envoyées |
+| POST | `/api/switchs/:nom/config/apercu` | Édition de la running-config : `{ ancienne, nouvelle }` → lignes qui seraient envoyées | aucune |
+| POST | `/api/switchs/:nom/config` | Édition de la running-config : envoie **seulement les lignes changées** (409 si la config a changé depuis sa lecture) | lignes changées |
+| PATCH | `/api/switchs/:nom/systeme` | `hostname`, `gestion: { ip, masque }`, `passerelle`, `banniere` | `hostname`, `interface Vlan99` + `ip address`, `ip default-gateway`, `banner motd` |
 
 Les modifications ne sont **pas sauvegardées automatiquement** : appeler `/sauvegarder` pour qu'elles survivent à un redémarrage du switch.
 
@@ -118,6 +126,7 @@ Réponse de `/ports` (un élément par port) :
 | 401 | Clé d'API absente ou fausse (seulement si `API_KEY` est remplie) |
 | 403 | Port ou VLAN protégé |
 | 404 | Switch ou route inconnus |
+| 409 | La running-config a changé entre sa lecture et l'envoi des modifications |
 | 422 | Le switch a refusé une commande (`% Invalid input…`), sortie dans `details` |
 | 502 | Problème SSH (switch injoignable, mot de passe refusé…) |
 | 504 | Le switch n'a pas répondu à temps |
@@ -127,6 +136,8 @@ Réponse de `/ports` (un élément par port) :
 - **Pas d'injection de commandes IOS** : chaque valeur est vérifiée par une liste blanche ([`src/validation.js`](src/validation.js)) avant d'être mise dans une commande. Retours à la ligne, `?`, `;`, ports inexistants, VLAN hors limites et champs inconnus sont refusés.
 - **Ports et VLAN protégés** (`INTERFACES_PROTEGEES`, `VLAN_PROTEGES` dans `.env`) : par défaut Fa0/24 (lien vers le serveur API), Gi0/1 (uplink) et les VLAN 1 et 99 (management). L'API ne peut donc pas couper son propre accès.
 - **Clé d'API facultative** : désactivée par défaut. Sans clé, toute machine du réseau qui joint le serveur API peut configurer les switchs. Pour la réactiver, remplir `API_KEY` dans le `.env`.
+- **Console filtrée** ([`src/cisco/filtre.js`](src/cisco/filtre.js)) : en mode exec, seules `show`, `ping`, `traceroute` et `configure terminal` passent. En config, tout passe sauf une liste de commandes dangereuses : `reload`, `erase`, `delete`, `copy`, `write`, `boot`, `username`, `enable`, `line`, `crypto`, `aaa`, `alias`, `vtp`, `ip ssh`… Les abréviations IOS sont reconnues (`rel` = `reload`). Les ports et VLAN protégés restent intouchables (`interface`, `interface range`, `vlan`, `switchport access vlan`). Si une seule ligne est refusée, **rien** n'est envoyé. La même vérification s'applique à l'édition de la running-config.
+- **Switchs ajoutés depuis le web** : leurs identifiants SSH sont gardés dans `data/switchs-ajoutes.json` (ignoré par git, créé avec les droits `600` : lisible par le seul compte du service). Le mot de passe n'est jamais renvoyé par l'API. Il est en clair dans ce fichier : protéger le serveur API en conséquence.
 - **Une seule session à la fois par switch** ([`src/ssh/file-attente.js`](src/ssh/file-attente.js)) pour éviter deux `configure terminal` simultanés.
 
 ## Organisation du code
@@ -134,6 +145,7 @@ Réponse de `/ports` (un élément par port) :
 ```
 api/
 ├── config/switchs.json          liste des switchs (sans mot de passe)
+├── data/                        créé au 1er ajout depuis le web (hors git, droits 700/600)
 ├── simulateur/                  faux switch SSH pour développer et tester
 ├── src/
 │   ├── server.js                point d'entrée (lit le .env, démarre)
@@ -144,6 +156,9 @@ api/
 │   ├── routes/switchs.js        les routes
 │   ├── cisco/commandes.js       construction des commandes IOS
 │   ├── cisco/analyse.js         lecture des sorties "show" -> JSON
+│   ├── cisco/filtre.js          filtre des commandes de la console
+│   ├── cisco/difference.js      lignes changées entre deux running-config
+│   ├── switchs-ajoutes.js       switchs ajoutés depuis le web (data/, hors git)
 │   ├── ssh/connexion.js         connexion SSH (ssh2)
 │   ├── ssh/dialogue.js          envoi des commandes, attente du prompt
 │   ├── ssh/file-attente.js      une session à la fois par switch

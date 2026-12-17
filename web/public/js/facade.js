@@ -233,6 +233,9 @@ export function mettreAJour(unite, etat) {
   }
 
   const texteEtat = unite.querySelector('[data-etat]');
+  // Pas encore de ports dessinés : on dit pourquoi
+  const attente = unite.querySelector('.facade__attente');
+  if (attente) attente.textContent = occupe ? 'lecture des ports…' : enErreur ? 'pas de réponse en SSH' : 'lecture des ports…';
   texteEtat.textContent = occupe ? ' · lecture en SSH…' : enErreur ? ` · ${enErreur}` : '';
 
   dessinerCordons(unite, ports);

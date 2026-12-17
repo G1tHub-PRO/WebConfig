@@ -19,10 +19,14 @@ const DOSSIER_PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'p
 // Routes de l'API que le navigateur a le droit d'appeler : [méthode, regex du chemin]
 const ROUTES_AUTORISEES = [
   ['GET', /^\/sante$/],
+  ['GET', /^\/protections$/],
   ['GET', /^\/switchs$/],
+  ['POST', /^\/switchs$/],
+  ['DELETE', /^\/switchs\/[\w-]+$/],
   ['GET', /^\/switchs\/[\w-]+\/(infos|config|ports)$/],
-  ['POST', /^\/switchs\/[\w-]+\/(vlans|sauvegarder)$/],
-  ['PATCH', /^\/switchs\/[\w-]+\/interfaces$/],
+  ['POST', /^\/switchs\/[\w-]+\/(vlans|sauvegarder|commandes|config|config\/apercu)$/],
+  ['DELETE', /^\/switchs\/[\w-]+\/vlans\/\d{1,4}$/],
+  ['PATCH', /^\/switchs\/[\w-]+\/(interfaces|systeme)$/],
 ];
 
 /**
@@ -56,7 +60,8 @@ export function creerApp(config, faireFetch = fetch) {
   });
 
   // ---- Relais vers le serveur API ----
-  app.use('/api', express.json({ limit: '10kb' }), async (req, res) => {
+  app.use('/api', express.json({ limit: '200kb' }), // 200 ko : une running-config complète
+   async (req, res) => {
     const autorisee = ROUTES_AUTORISEES.some(([methode, regex]) => methode === req.method && regex.test(req.path));
     if (!autorisee) {
       return res.status(404).json({ erreur: `Route inconnue : ${req.method} /api${req.path}` });

@@ -927,7 +927,7 @@ input:user-invalid { border-color: var(--attention); }
 .liste-bobines { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 4px; }
 .bobine {
   display: grid;
-  grid-template-columns: 46px minmax(2.6ch, auto) minmax(0, 1fr) auto;
+  grid-template-columns: 46px minmax(2.6ch, auto) minmax(0, 1fr) auto auto;
   grid-template-rows: auto auto;
   align-items: center;
   column-gap: 12px;
@@ -1001,12 +1001,13 @@ input:user-invalid { border-color: var(--attention); }
 
 .console {
   margin: 0 0 0 auto;
-  width: min(760px, 96vw);
+  width: min(900px, 96vw);
   height: 100vh;
   max-height: none;
   padding: 0;
   border: 0;
   border-left: 3px solid var(--console-bleu);
+  flex-direction: column;
   background: #0d0f11;
   color: #dfe2e5;
 }
@@ -1024,7 +1025,7 @@ input:user-invalid { border-color: var(--attention); }
 }
 .console .bouton { background-color: #3a3f45; border-color: #5b6168; color: #dfe2e5; }
 .console h2 { margin: 0; font-family: var(--mono); font-size: .85rem; font-weight: 600; color: #a9d4f4; }
-.console pre { margin: 0; padding: 16px 20px 40px; font-family: var(--mono); font-size: .72rem; line-height: 1.65; overflow-x: auto; }
+.console__texte { margin: 0; padding: 16px 20px 40px; font-family: var(--mono); font-size: .72rem; line-height: 1.65; overflow-x: auto; }
 .ligne-config { display: block; white-space: pre; min-height: 1.65em; }
 .ligne-config--sep { color: #59616a; }
 .ligne-config[style] { color: var(--cordon); }
@@ -1377,3 +1378,209 @@ input:user-invalid { border-color: var(--attention); }
 /* Le lien sous le titre géant ne doit pas toucher ses jambages */
 .fiche__geant + .bouton--discret { margin-top: .5rem; }
 input[type="range"] { accent-color: var(--attention); }
+
+/* =====================================================================
+   v2 : console à onglets, ajout de switch, suppression de VLAN
+   ===================================================================== */
+
+.console[open] { display: flex; }
+.console__panneau { flex: 1; min-height: 0; overflow: auto; }
+
+/* Onglets : petites languettes de classeur */
+.onglets { display: flex; flex-wrap: wrap; gap: 2px; padding: 10px 20px 0; background: #15181b; border-bottom: 1px solid #3b4046; }
+.onglet {
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: none;
+  color: #9aa1a8;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.onglet:hover { color: #dfe2e5; }
+.onglet[aria-selected="true"] { background: #0d0f11; border-color: #3b4046; color: #a9d4f4; margin-bottom: -1px; }
+.onglets--clairs { padding: 0; background: none; border-color: var(--trait); margin-bottom: 14px; }
+.onglets--clairs .onglet { color: var(--texte-doux); }
+.onglets--clairs .onglet[aria-selected="true"] { background: var(--fond-carte); border-color: var(--trait); color: var(--texte-fort); }
+
+.ligne-config--commande { color: #a9d4f4; margin-top: .6em; }
+.ligne-config--refus { color: var(--led-orange); white-space: pre-wrap; }
+
+/* Éditer : la config à gauche, l'aperçu à droite */
+.console__edition { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); height: 100%; }
+.console__editeur {
+  width: 100%;
+  height: 100%;
+  min-height: 60vh;
+  padding: 16px 20px;
+  border: 0;
+  border-right: 1px solid #3b4046;
+  resize: none;
+  background: #0d0f11;
+  color: #dfe2e5;
+  font: .72rem/1.65 var(--mono);
+  tab-size: 1;
+}
+.console__editeur:focus { outline: none; box-shadow: inset 3px 0 0 var(--console-bleu); }
+.console__cote { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; min-width: 0; }
+.console__aide, .console__message { margin: 0; color: #9aa1a8; font-size: .9rem; }
+.console__message:not(:empty) { color: var(--led-orange); }
+.console__boutons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.console .bouton--fort { background-color: var(--ruban); border-color: var(--ruban); color: #111; }
+.console .bouton--discret { background: none; border: 0; color: #9aa1a8; }
+.console__apercu {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--console-bleu);
+  background: #15181b;
+  font: .7rem/1.6 var(--mono);
+  white-space: pre-wrap;
+}
+.console__apercu--refus { border-color: var(--led-orange); color: var(--led-orange); }
+@media (max-width: 760px) {
+  .console__edition { grid-template-columns: 1fr; }
+  .console__editeur { min-height: 45vh; border-right: 0; }
+}
+
+/* Commandes : historique en haut, saisie en bas */
+.console__commandes { display: flex; flex-direction: column; height: 100%; }
+.console__historique { flex: 1; overflow: auto; }
+.console__ligne {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid #3b4046;
+  background: #15181b;
+}
+.console__prompt { padding-top: 7px; font: 600 .75rem var(--mono); color: #a9d4f4; }
+.console__saisie {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #555b62;
+  background: #0d0f11;
+  color: #dfe2e5;
+  font: .75rem/1.5 var(--mono);
+  resize: vertical;
+}
+
+/* Réglages */
+.console__reglages { display: grid; gap: 14px; max-width: 560px; padding: 20px; }
+.console__deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; }
+.console__champ { display: grid; gap: 5px; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: #9aa1a8; }
+.console__champ input {
+  padding: 7px 9px;
+  border: 1px solid #555b62;
+  background: #0d0f11;
+  color: #dfe2e5;
+  font: .8rem var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.console__champ input:user-invalid { border-color: var(--led-orange); }
+
+/* ---- Emplacement vide (panneau d'obturation 1U) : ajouter un switch ---- */
+.emplacement-vide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 900px;
+  margin: 0 0 6px;
+  padding: 0 1.2%;
+  height: 64px;
+  border: 2px dashed var(--bouton-bord);
+  border-radius: 2px;
+}
+.emplacement-vide__bouton {
+  padding: 6px 18px;
+  border: 0;
+  background: none;
+  color: var(--texte-doux);
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.emplacement-vide:hover { border-style: solid; }
+.emplacement-vide:hover .emplacement-vide__bouton { color: var(--texte-fort); }
+.baie-etat { margin: 4px 0 0; }
+.baie-etat:has([hidden]) { display: none; }
+#bouton-inaccessibles { border-color: var(--attention); color: var(--attention); }
+
+/* ---- Fenêtre d'ajout ---- */
+.ajout {
+  width: min(560px, 94vw);
+  padding: 22px;
+  border: 1px solid var(--trait);
+  border-radius: 6px;
+  background: var(--fond-carte);
+  color: var(--texte);
+}
+.ajout::backdrop { background: rgb(5 6 7 / .55); }
+.ajout h2 { margin: 0 0 12px; font-size: 1.5rem; letter-spacing: .04em; text-transform: uppercase; }
+.ajout__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px 14px; }
+.ajout__grille label { display: grid; gap: 4px; font-size: .85rem; color: var(--texte-doux); min-width: 0; }
+.ajout__grille input { width: 100%; color: var(--texte); }
+.ajout__large { grid-column: 1 / -1; }
+.ajout__note { margin: 12px 0 0; font-size: .85rem; color: var(--texte-doux); }
+.ajout__boutons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+/* Panneau de chantier, rayures jaune et noir */
+.en-construction {
+  margin: 6px 0 0;
+  padding: 14px;
+  background: repeating-linear-gradient(-45deg, #f2c200 0 14px, #1b1d20 14px 28px);
+  text-align: center;
+}
+.en-construction span {
+  display: inline-block;
+  padding: 4px 14px;
+  background: #f2c200;
+  color: #111;
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+/* ---- VLAN : croix de suppression ---- */
+.bobine__supprimer {
+  grid-column: 5;
+  grid-row: 1 / 3;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--bouton-bord);
+  border-radius: 50%;
+  background-color: transparent;
+  background-image: linear-gradient(var(--led-orange), var(--led-orange));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  color: var(--texte-doux);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  position: relative;
+}
+.bobine__supprimer:hover { color: var(--attention); border-color: var(--attention); }
+.bobine__supprimer.en-maintien { background-size: 100% 100%; transition: background-size var(--maintien, 1s) linear; color: #111; }
+.bobine__supprimer.maintien-trop-court::after {
+  content: 'Garder appuyé';
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  padding: 3px 8px;
+  background: var(--led-orange);
+  color: #111;
+  font-size: .75rem;
+  white-space: nowrap;
+  z-index: 2;
+}
+.bobine__protege { grid-column: 5; grid-row: 1 / 3; font-family: var(--mono); font-size: .6rem; color: var(--texte-doux); }
+
+.fiche__retrait { margin: 22px 0 0; }
+.bouton--retrait { border-color: var(--attention); color: var(--attention); background-color: transparent; }
+.console__message--ok:not(:empty) { color: var(--led-verte); }

@@ -8,12 +8,12 @@ Interface navigateur pour configurer les switchs Cisco 2960 Plus. Serveur **Node
 
 La page est **la baie réseau vue de face** :
 
-- chaque switch est dessiné comme sa vraie façade (24 ports en deux rangées, impairs en haut, 2 uplinks Gigabit, port console) ;
+- chaque switch est dessiné comme sa vraie façade, **d'après les ports qu'il annonce** : 8, 24 ou 48 ports en deux rangées (impairs en haut), uplinks, port console. Tout se redimensionne avec la fenêtre ;
 - les **LED de port** suivent la même logique que sur le switch, avec le bouton **MODE** qui passe de `STAT` à `DUPLX` puis `SPEED` ;
   - `STAT` : verte = lien, clignote = trafic (plus le port est chargé, plus elle clignote vite), vert/orange alterné = erreurs sur le lien, orange = `err-disabled` ;
   - `DUPLX` : verte = full duplex ;
   - `SPEED` : éteinte = 10 Mb/s, verte = 100 Mb/s, clignotante = 1000 Mb/s ;
-- chaque port relié a son **cordon** dans la couleur de son VLAN (VLAN 1 gris, VLAN 99 rouge, les autres selon le numéro). Un cordon blanc rayé = port en trunk ;
+- chaque port relié a son **cordon** dans la couleur de son VLAN (VLAN 1 gris, VLAN 99 rouge, les autres selon le numéro, ou la couleur choisie sur la roue). Un cordon blanc rayé = port en trunk ;
 - la LED **SYST** clignote pendant que l'API dialogue en SSH avec le switch, et passe à l'orange si le switch est injoignable.
 
 | Je veux… | Je clique sur… |
@@ -26,10 +26,19 @@ La page est **la baie réseau vue de face** :
 | Sauvegarder (`write memory`) | le bouton en haut à droite, **maintenu appuyé 1 s** |
 | Trouver un port (numéro, `fa0/5`, `vlan 10`, morceau de description) | la loupe en haut, ou la touche `/` |
 | Relire l'état des ports | « Relire les ports » (sinon relecture automatique toutes les 30 s) |
+| Régler plusieurs ports d'un coup | **Ctrl + clic** sur chaque port, puis le formulaire « Régler les N ports » |
+| Changer la couleur d'un VLAN | la bobine du VLAN : roue des couleurs + code hexadécimal (partagé par toute l'équipe) |
+| Supprimer un VLAN | la croix à droite de la bobine, **maintenue** (absente sur les VLAN protégés) |
+| Modifier la config du switch | le port **CONSOLE**, onglets **Éditer** (la running-config, seules les lignes changées partent), **Commandes** (console IOS, commandes dangereuses bloquées) et **Réglages** (nom, IP de gestion, passerelle, bannière) |
+| Ajouter un switch | l'**emplacement vide** sous les switchs : IP, utilisateur et mot de passe SSH (onglet Telnet : en construction) |
+| Voir les switchs qui ne répondent pas | le bouton orange « N switchs inaccessibles » (ils sont cachés sinon) |
+| Changer de thème | Sombre / Clair / Système en haut à droite |
+| Réorganiser la page | « Disposition » : glisser les blocs, choisir leur largeur (gardé dans le navigateur) |
+| Revoir le tuto | le bouton **?** ou la touche **F1** (il s'ouvre seul à la première visite) |
 
 Avant chaque modification, la fiche du port montre **les commandes IOS qui vont être tapées** sur le switch. En bas de page, un journal écrit comme les messages syslog d'IOS garde la trace de ce qui a été fait.
 
-Les actions qu'on ne veut pas faire par erreur demandent de **maintenir le bouton** (il se remplit d'orange) : `write memory`, et couper un port (`shutdown`). Un clic trop court ne fait rien.
+Les actions qu'on ne veut pas faire par erreur demandent de **maintenir le bouton** (il se remplit d'orange) : `write memory`, couper un port (`shutdown`), supprimer un VLAN, envoyer une config modifiée, changer l'IP de gestion, retirer un switch. Un clic trop court ne fait rien.
 
 Les modifications ne sont **pas** sauvegardées automatiquement : un compteur orange rappelle qu'il faut faire `write memory`.
 
@@ -90,7 +99,8 @@ web/
 ├── src/
 │   ├── server.js            point d'entrée (lit le .env, démarre)
 │   ├── app.js               Express : fichiers statiques + relais vers l'API
-│   └── config.js            lecture du .env
+│   ├── config.js            lecture du .env
+│   └── preferences.js       couleurs des VLAN choisies (data/preferences.json, hors git)
 ├── public/                  ce que reçoit le navigateur
 │   ├── index.html
 │   ├── css/baie.css         tout le style
@@ -105,6 +115,11 @@ web/
 │       ├── journal.js       journal façon syslog
 │       ├── interactions.js  « maintenir pour confirmer »
 │       ├── recherche.js     recherche d'un port
+│       ├── console.js       fenêtre CONSOLE : lire, éditer, commandes, réglages
+│       ├── tuto.js          tuto pas à pas (F1)
+│       ├── roue.js          roue des couleurs
+│       ├── theme.js         thèmes sombre / clair / système (+ theme-initial.js)
+│       ├── disposition.js   blocs déplaçables
 │       └── dom.js           création d'éléments (sans innerHTML)
 └── test/                    tests (npm test)
 ```
@@ -117,4 +132,5 @@ Pour ajouter une fonction : la route dans l'API d'abord, puis l'autoriser dans `
 - Seules les routes de l'API prévues passent ; les autres reçoivent une 404 sans que l'API soit appelée.
 - La page ne charge que ses propres fichiers (en-tête `Content-Security-Policy`), aucune police ni script externe : elle marche sans Internet.
 - Le texte venant des switchs (descriptions, config) est toujours inséré comme texte, jamais comme HTML.
+- Le mot de passe d'un switch ajouté passe du navigateur à l'API **une seule fois** puis reste sur le serveur API ; il n'est jamais réaffiché. Tant que le site est en HTTP, il circule en clair sur le réseau de la salle : passer Apache en HTTPS si le réseau n'est pas de confiance.
 - **Il n'y a pas de compte utilisateur** : toute personne qui ouvre la page peut configurer les switchs. Si la page doit être accessible à d'autres que l'équipe, ajouter au minimum une authentification Apache (voir le guide d'installation).
