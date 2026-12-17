@@ -99,3 +99,31 @@ describe('configuration', () => {
     assert.throws(() => lireConfig({ API_URL: 'pas une url' }), /API_URL invalide/);
   });
 });
+
+describe('relais du flux des débits', () => {
+  it('relaie les événements au fil de l\'eau et coupe l\'API quand la page se ferme', async () => {
+    let coupe = false;
+    const fauxFetch = async (url, options) => {
+      options.signal.addEventListener('abort', () => (coupe = true));
+      const flux = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('event: debits\ndata: {"ports":{}}\n\n'));
+          // le flux reste ouvert, comme celui de l'API
+        },
+      });
+      return new Response(flux, { headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    const serveur = await new Promise((ok) => {
+      const s = creerApp(lireConfig({}), fauxFetch).listen(0, '127.0.0.1', () => ok(s));
+    });
+    const controle = new AbortController();
+    const reponse = await fetch(`http://127.0.0.1:${serveur.address().port}/api/switchs/SW1/debits`, { signal: controle.signal });
+    assert.equal(reponse.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+    const { value } = await reponse.body.getReader().read();
+    assert.match(new TextDecoder().decode(value), /event: debits/);
+    controle.abort();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(coupe, "la connexion vers l'API doit être coupée");
+    serveur.close();
+  });
+});

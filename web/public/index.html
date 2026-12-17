@@ -115,6 +115,18 @@
     <div class="console__panneau" id="console-panneau"></div>
   </dialog>
 
+  <!-- Confirmation avant une action qu'on ne peut pas annuler (retirer un switch) -->
+  <dialog class="confirmation" id="confirmation" aria-labelledby="confirmation-titre" aria-describedby="confirmation-texte">
+    <form method="dialog">
+      <h2 id="confirmation-titre"></h2>
+      <p id="confirmation-texte"></p>
+      <div class="confirmation__boutons">
+        <button type="submit" class="bouton" value="non" autofocus>Annuler</button>
+        <button type="submit" class="bouton bouton--danger" value="oui" id="confirmation-oui"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Ajouter un switch : l'API vérifie la connexion SSH avant de l'enregistrer -->
   <dialog class="ajout" id="ajout" aria-labelledby="ajout-titre">
     <form method="dialog" class="ajout__form" id="form-ajout">

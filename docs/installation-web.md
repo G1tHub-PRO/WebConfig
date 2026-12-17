@@ -119,7 +119,7 @@ Ajouter dans le `<VirtualHost *:80>` existant (par exemple `/etc/apache2/sites-a
     # WebConfig : /webconfig/ est relayé vers le serveur web Node.js
     RedirectMatch ^/webconfig$ /webconfig/
     ProxyTimeout 90
-    ProxyPass        /webconfig/ http://127.0.0.1:8080/
+    ProxyPass        /webconfig/ http://127.0.0.1:8080/ flushpackets=on
     ProxyPassReverse /webconfig/ http://127.0.0.1:8080/
 ```
 
@@ -175,4 +175,5 @@ Les clients ouvrent `http://172.20.220.10:8080/`. Plus simple, mais sans la poss
 | « Ajouter un switch » répond `502 … authentification SSH refusée` | mauvais utilisateur / mot de passe, ou le compte n'a pas le privilège 15 sur le switch |
 | Un switch a disparu de la baie | il ne répond pas en SSH : le bouton orange « N switchs inaccessibles » sous la baie le montre avec l'erreur |
 | « Ligne N refusée » dans l'onglet Commandes | la commande est dans la liste bloquée de l'API (voir [`api/README.md`](../api/README.md#sécurité)) |
+| Les débits ne bougent pas, le voyant « direct » reste orange | l'API ne lit pas les compteurs (voir son journal) ; ou Apache retient le flux : vérifier `flushpackets=on` sur la ligne `ProxyPass` |
 | Une description est coupée dans la fiche du port | normal : `show interfaces status` n'affiche que le début de la description. La running-config (port CONSOLE) la montre en entier. |

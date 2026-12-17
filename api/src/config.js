@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normaliserInterface, verifierNomSwitch } from './validation.js';
-import { chargerSwitchsAjoutes } from './switchs-ajoutes.js';
+import { chargerSwitchsAjoutes, chargerSwitchsRetires } from './switchs-ajoutes.js';
 
 // Dossier api/ (parent de src/)
 const DOSSIER_API = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,7 +57,10 @@ export function lireConfig(env = process.env) {
   const fichierSwitchs = resolve(DOSSIER_API, env.FICHIER_SWITCHS ?? 'config/switchs.json');
   // Switchs ajoutés depuis l'interface web (fichier hors dépôt, droits 600)
   const fichierSwitchsAjoutes = resolve(DOSSIER_API, env.FICHIER_SWITCHS_AJOUTES ?? 'data/switchs-ajoutes.json');
-  const switchs = chargerSwitchs(fichierSwitchs);
+  // Switchs de switchs.json retirés depuis l'interface web
+  const fichierSwitchsRetires = resolve(DOSSIER_API, env.FICHIER_SWITCHS_RETIRES ?? 'data/switchs-retires.json');
+  const retires = chargerSwitchsRetires(fichierSwitchsRetires);
+  const switchs = chargerSwitchs(fichierSwitchs).filter((sw) => !retires.includes(sw.nom.toLowerCase()));
   for (const sw of chargerSwitchsAjoutes(fichierSwitchsAjoutes)) {
     if (switchs.some((s) => s.nom.toLowerCase() === sw.nom.toLowerCase())) {
       console.warn(`Switch ajouté ${sw.nom} ignoré : ce nom existe déjà dans ${fichierSwitchs}`);
@@ -86,7 +89,10 @@ export function lireConfig(env = process.env) {
     vlanProteges: liste(env.VLAN_PROTEGES ?? '1,99').map(Number),
     // VLAN dont l'interface porte l'IP de gestion du switch (onglet Réglages)
     vlanGestion: Number(env.VLAN_GESTION ?? 99),
+    // Débits en temps réel : intervalle entre deux lectures des compteurs (ms)
+    periodeDebitsMs: Math.max(1000, Number(env.DEBITS_PERIODE_MS ?? 2000)),
     switchs,
     fichierSwitchsAjoutes,
+    fichierSwitchsRetires,
   };
 }

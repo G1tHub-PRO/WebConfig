@@ -11,12 +11,13 @@
 //
 //   v2 :
 //   POST   /api/switchs                       ajouter un switch (IP, utilisateur, mot de passe SSH)
-//   DELETE /api/switchs/:nom                  retirer un switch ajouté depuis le web
+//   DELETE /api/switchs/:nom                  retirer un switch de la baie (rien n'est envoyé au switch)
 //   DELETE /api/switchs/:nom/vlans/:id        supprimer un VLAN
 //   POST   /api/switchs/:nom/commandes        console : commandes IOS filtrées
 //   POST   /api/switchs/:nom/config/apercu    édition de la running-config : lignes qui seront envoyées
 //   POST   /api/switchs/:nom/config           édition de la running-config : envoi des lignes changées
 //   PATCH  /api/switchs/:nom/systeme          hostname, IP de gestion, passerelle, bannière
+//   GET    /api/switchs/:nom/debits           débits en temps réel (flux Server-Sent Events)
 
 import { Router } from 'express';
 import { ErreurConflit, ErreurDelai, ErreurInterdit, ErreurIntrouvable, ErreurSsh, ErreurValidation } from '../erreurs.js';
@@ -30,7 +31,7 @@ import {
 } from '../validation.js';
 import { filtrerCommandes } from '../cisco/filtre.js';
 import { differenceConfig, empreinteConfig } from '../cisco/difference.js';
-import { enregistrerSwitchsAjoutes } from '../switchs-ajoutes.js';
+import { enregistrerSwitchRetire, enregistrerSwitchsAjoutes } from '../switchs-ajoutes.js';
 import {
   commandesConfig,
   commandesConfigInterface,
@@ -51,7 +52,7 @@ import {
  * @param {object} config     résultat de lireConfig()
  * @param {Function} executer  executer(sw, commandes) -> [{ commande, sortie }]
  */
-export function routesSwitchs(config, executer) {
+export function routesSwitchs(config, executer, surveillance) {
   const routeur = Router();
 
   // Retrouve le switch demandé dans l'URL, sinon 404
@@ -88,15 +89,22 @@ export function routesSwitchs(config, executer) {
     res.status(201).json({ nom: nouveau.nom, ip: nouveau.ip, description: nouveau.description, ajoute: true, modele });
   });
 
-  // ---- Retirer un switch ajouté depuis le web ----
+  // ---- Retirer un switch de la baie ----
+  // Rien n'est envoyé au switch : WebConfig arrête seulement de le gérer.
+  //  - switch ajouté depuis le web : il est effacé de data/switchs-ajoutes.json (identifiants compris) ;
+  //  - switch de config/switchs.json : son nom est noté dans data/switchs-retires.json
+  //    (le fichier du dépôt n'est pas modifié).
   routeur.delete('/:nom', async (req, res) => {
     const sw = trouverSwitch(req.params.nom);
-    if (!sw.ajoute) {
-      throw new ErreurInterdit(`${sw.nom} est défini dans config/switchs.json : le retirer de ce fichier sur le serveur API`);
-    }
     config.switchs.splice(config.switchs.indexOf(sw), 1);
-    await enregistrerSwitchsAjoutes(config.fichierSwitchsAjoutes, config.switchs);
-    res.json({ nom: sw.nom, retire: true });
+    try {
+      if (sw.ajoute) await enregistrerSwitchsAjoutes(config.fichierSwitchsAjoutes, config.switchs);
+      else await enregistrerSwitchRetire(config.fichierSwitchsRetires, sw.nom);
+    } catch (err) {
+      config.switchs.push(sw); // pas enregistré : le switch reste dans la baie
+      throw err;
+    }
+    res.json({ nom: sw.nom, retire: true, ajoute: Boolean(sw.ajoute) });
   });
 
   // ---- Voir les infos ----
@@ -258,6 +266,29 @@ export function routesSwitchs(config, executer) {
       }
     }
     res.json({ switch: sw.nom, commandes, sauvegarde: false, avertissement });
+  });
+
+  // ---- Débits en temps réel : flux Server-Sent Events ----
+  // La page reçoit un message "debits" toutes les ~2 s tant qu'elle reste ouverte.
+  routeur.get('/:nom/debits', (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    if (!surveillance) throw new ErreurIntrouvable('Débits en temps réel non disponibles');
+    res.set({
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform', // pas de compression ni de mise en cache par un proxy
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+    res.write('retry: 5000\n\n'); // le navigateur se reconnecte seul après 5 s en cas de coupure
+    const desabonner = surveillance.abonner(sw, (evenement) => {
+      res.write(`event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`);
+    });
+    // Ligne vide régulière : garde la connexion ouverte à travers Apache
+    const battement = setInterval(() => res.write(': ok\n\n'), 15_000);
+    req.on('close', () => {
+      clearInterval(battement);
+      desabonner();
+    });
   });
 
   // ---- Sauvegarder (running-config -> startup-config) ----

@@ -26,6 +26,7 @@ before(async () => {
     SSH_DELAI_MS: '5000',
     FICHIER_SWITCHS: 'config/switchs.simulateur.json',
     FICHIER_SWITCHS_AJOUTES: fichierAjoutes,
+    FICHIER_SWITCHS_RETIRES: join(dossier, 'data', 'switchs-retires.json'),
   });
   const executer = avecFileAttente((sw, commandes) => executerSsh(sw, commandes, config.ssh));
   serveurHttp = creerApp(config, executer).listen(0, '127.0.0.1');
@@ -142,8 +143,53 @@ test('ajouter un switch : connexion vérifiée, identifiants gardés hors dépô
   // doublons refusés
   assert.equal((await appeler('POST', '/switchs', { nom: 'sw3', ip: '127.0.0.3', utilisateur: 'a', motDePasse: 'b' })).statut, 400);
 
-  // retirer : seulement les switchs ajoutés
-  assert.equal((await appeler('DELETE', '/switchs/SW1')).statut, 403);
+  // retirer un switch ajouté : ses identifiants sont effacés
   assert.equal((await appeler('DELETE', '/switchs/SW3')).statut, 200);
   assert.deepEqual(JSON.parse(await readFile(fichierAjoutes, 'utf8')), []);
+});
+
+test('débits en temps réel : flux SSE calculé sur les compteurs d\'octets', async () => {
+  // Serveur dédié avec une surveillance rapide (période 1 s)
+  const { creerSurveillanceDebits } = await import('../src/debits.js');
+  const { ouvrirSessionSsh } = await import('../src/ssh/connexion.js');
+  const config = lireConfig({
+    SSH_UTILISATEUR: 'api-admin', SSH_MOT_DE_PASSE: 'mdp-de-test', SSH_PORT: String(simulateur.port),
+    SSH_DELAI_MS: '5000', FICHIER_SWITCHS: 'config/switchs.simulateur.json', FICHIER_SWITCHS_AJOUTES: fichierAjoutes,
+  });
+  const surveillance = creerSurveillanceDebits({ ouvrirSession: (sw) => ouvrirSessionSsh(sw, config.ssh), periodeMs: 1000, delaiFermetureMs: 0 });
+  const serveur = creerApp(config, async () => [], surveillance).listen(0, '127.0.0.1');
+  await new Promise((r) => serveur.once('listening', r));
+  const controle = new AbortController();
+  try {
+    const reponse = await fetch(`http://127.0.0.1:${serveur.address().port}/api/switchs/SW1/debits`, { signal: controle.signal });
+    assert.equal(reponse.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+    const lecteur = reponse.body.pipeThrough(new TextDecoderStream()).getReader();
+    let texte = '';
+    while (!texte.includes('event: debits')) texte += (await lecteur.read()).value;
+    const donnees = JSON.parse(/event: debits\ndata: (.+)\n/.exec(texte)[1]);
+    // Fa0/1 est relié dans le simulateur (~1 Mb/s en entrée), Fa0/2 non
+    assert.ok(donnees.ports['Fa0/1'].entreeBps > 100_000, JSON.stringify(donnees.ports['Fa0/1']));
+    assert.equal(donnees.ports['Fa0/2'].entreeBps, 0);
+  } finally {
+    controle.abort();
+    surveillance.toutArreter();
+    serveur.close();
+  }
+});
+
+test('retirer un switch de switchs.json : noté à part, switchs.json intact, toujours absent au redémarrage', async () => {
+  const fichierRetires = join(dossier, 'data', 'switchs-retires.json');
+  const avant = await readFile(new URL('../config/switchs.simulateur.json', import.meta.url), 'utf8');
+  const { statut } = await appeler('DELETE', '/switchs/SW1');
+  assert.equal(statut, 200);
+  assert.deepEqual((await appeler('GET', '/switchs')).json, []);
+  assert.equal((await appeler('GET', '/switchs/SW1/infos')).statut, 404);
+  assert.deepEqual(JSON.parse(await readFile(fichierRetires, 'utf8')), ['sw1']);
+  assert.equal(await readFile(new URL('../config/switchs.simulateur.json', import.meta.url), 'utf8'), avant);
+  // redémarrage : SW1 reste retiré
+  const config = lireConfig({
+    SSH_UTILISATEUR: 'a', SSH_MOT_DE_PASSE: 'b', FICHIER_SWITCHS: 'config/switchs.simulateur.json',
+    FICHIER_SWITCHS_AJOUTES: fichierAjoutes, FICHIER_SWITCHS_RETIRES: fichierRetires,
+  });
+  assert.equal(config.switchs.length, 0);
 });

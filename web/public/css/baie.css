@@ -1584,3 +1584,71 @@ input[type="range"] { accent-color: var(--attention); }
 .fiche__retrait { margin: 22px 0 0; }
 .bouton--retrait { border-color: var(--attention); color: var(--attention); background-color: transparent; }
 .console__message--ok:not(:empty) { color: var(--led-verte); }
+
+/* ---- Débits en temps réel ---- */
+/* Petit voyant "direct" : vert qui pulse quand les débits arrivent, orange si le flux est coupé */
+.debit__direct {
+  display: none;
+  margin-left: 10px;
+  padding-left: 14px;
+  position: relative;
+  font-family: var(--mono);
+  font-size: .62rem;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+.debit__direct::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 8px;
+  height: 6px;
+  margin-top: -3px;
+  background: var(--led-verte);
+  box-shadow: 0 0 6px var(--led-verte);
+  animation: clignote 2s steps(1) infinite;
+}
+#fiche[data-direct="actif"] .debit__direct,
+#fiche[data-direct="pause"] .debit__direct { display: inline-block; }
+#fiche[data-direct="pause"] .debit__direct::before { background: var(--led-orange); box-shadow: 0 0 6px var(--led-orange); animation: none; }
+#fiche[data-direct="pause"] .debit__direct { color: var(--attention); }
+.debit__valeur { font-variant-numeric: tabular-nums; }
+
+/* Trace des 2 dernières minutes, façon écran d'oscilloscope */
+.debit__trace {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-top: 6px;
+  background:
+    repeating-linear-gradient(90deg, var(--trait-doux) 0 1px, transparent 1px 10%),
+    var(--champ);
+  border: 1px solid var(--trait);
+  overflow: visible;
+}
+.debit__trace polyline {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 1.6px;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.debit[data-sens="sortie"] .debit__trace polyline { stroke: var(--console-bleu); }
+.tableau-ports td[data-port] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---- Fenêtre de confirmation ---- */
+.confirmation {
+  width: min(480px, 94vw);
+  padding: 22px;
+  border: 2px solid var(--attention);
+  border-radius: 6px;
+  background: var(--fond-carte);
+  color: var(--texte);
+}
+.confirmation::backdrop { background: rgb(5 6 7 / .6); }
+.confirmation h2 { margin: 0 0 10px; font-size: 1.5rem; }
+.confirmation p { margin: 0 0 18px; line-height: 1.45; }
+.confirmation__boutons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.bouton--danger { background-color: #b3261e; border-color: #b3261e; color: #fff; }
+.bouton--danger:hover { background-color: #d0342b; }

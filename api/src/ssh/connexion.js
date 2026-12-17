@@ -4,7 +4,7 @@
 
 import { Client } from 'ssh2';
 import { ErreurDelai, ErreurSsh } from '../erreurs.js';
-import { dialoguer } from './dialogue.js';
+import { ouvrirDialogue } from './dialogue.js';
 
 // Les IOS des 2960 ne proposent que des algorithmes anciens que ssh2
 // désactive par défaut. On les AJOUTE (append) à la liste par défaut :
@@ -40,39 +40,48 @@ function traduireErreur(err, sw) {
 }
 
 /**
- * Se connecte au switch, exécute les commandes et renvoie leurs sorties.
+ * Ouvre une session SSH sur le switch et la garde ouverte.
  * @param {{ nom: string, ip: string }} sw
- * @param {string[]} commandes
  * @param {object} ssh  config.ssh (utilisateur, motDePasse(), port, delaiMs)
+ * @returns {Promise<{ envoyer: (commandes: string[]) => Promise, fermer: () => void, fermee: Promise<Error> }>}
+ *   fermee : se résout (avec la raison) quand la session se coupe
  */
-export function executerSsh(sw, commandes, ssh) {
+export function ouvrirSessionSsh(sw, ssh) {
   return new Promise((resoudre, rejeter) => {
     const client = new Client();
-    let termine = false;
+    let prete = false;
+    let signalerFin;
+    const fermee = new Promise((r) => (signalerFin = r));
 
-    // Termine une seule fois, que ce soit un succès ou une erreur
-    function finir(err, resultat) {
-      if (termine) return;
-      termine = true;
+    // Avant que la session soit prête : échec de l'ouverture. Après : fin de session.
+    function echec(err) {
       client.end();
-      if (err) rejeter(err);
-      else resoudre(resultat);
+      if (prete) signalerFin(err);
+      else rejeter(err);
+      prete = true; // une seule fois
     }
 
-    client.on('error', (err) => finir(traduireErreur(err, sw)));
-    client.on('close', () => finir(new ErreurSsh(`${sw.nom} : connexion SSH fermée par le switch`)));
+    client.on('error', (err) => echec(traduireErreur(err, sw)));
+    client.on('close', () => echec(new ErreurSsh(`${sw.nom} : connexion SSH fermée par le switch`)));
 
     client.on('ready', () => {
       // Terminal large pour éviter que le switch coupe les longues lignes
       client.shell({ term: 'vt100', cols: 511, rows: 24 }, (err, flux) => {
-        if (err) return finir(new ErreurSsh(`${sw.nom} : impossible d'ouvrir un shell (${err.message})`));
-        flux.on('close', () => finir(new ErreurSsh(`${sw.nom} : session fermée pendant l'envoi des commandes`)));
-        dialoguer(flux, commandes, { delaiMs: ssh.delaiMs, debug: ssh.debug })
-          .then((resultats) => {
-            flux.end('exit\n');
-            finir(null, resultats);
+        if (err) return echec(new ErreurSsh(`${sw.nom} : impossible d'ouvrir un shell (${err.message})`));
+        flux.on('close', () => echec(new ErreurSsh(`${sw.nom} : session fermée pendant l'envoi des commandes`)));
+        ouvrirDialogue(flux, { delaiMs: ssh.delaiMs, debug: ssh.debug })
+          .then(({ envoyer }) => {
+            prete = true;
+            resoudre({
+              envoyer,
+              fermee,
+              fermer() {
+                flux.end('exit\n');
+                client.end();
+              },
+            });
           })
-          .catch((e) => finir(e));
+          .catch((e) => echec(e));
       });
     });
 
@@ -88,4 +97,23 @@ export function executerSsh(sw, commandes, ssh) {
       // Amélioration possible : vérifier l'empreinte avec l'option hostVerifier.
     });
   });
+}
+
+/**
+ * Se connecte au switch, exécute les commandes, ferme, et renvoie leurs sorties.
+ * Une connexion par requête : simple et suffisant pour quelques switchs.
+ * @param {{ nom: string, ip: string }} sw
+ * @param {string[]} commandes
+ * @param {object} ssh  config.ssh
+ */
+export async function executerSsh(sw, commandes, ssh) {
+  const session = await ouvrirSessionSsh(sw, ssh);
+  // Si la session se coupe pendant l'envoi, on le signale au lieu d'attendre le délai
+  const coupure = session.fermee.then((err) => Promise.reject(err));
+  try {
+    return await Promise.race([session.envoyer(commandes), coupure]);
+  } finally {
+    coupure.catch(() => {});
+    session.fermer();
+  }
 }

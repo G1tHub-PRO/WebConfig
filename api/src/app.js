@@ -7,7 +7,12 @@ import { verifierCleApi } from './middlewares/auth.js';
 import { gererErreurs } from './middlewares/erreurs.js';
 import { routesSwitchs } from './routes/switchs.js';
 
-export function creerApp(config, executer) {
+/**
+ * @param {object} config
+ * @param {Function} executer  executer(sw, commandes)
+ * @param {object} [surveillance]  débits en temps réel (voir debits.js), absent = route désactivée
+ */
+export function creerApp(config, executer, surveillance) {
   const app = express();
   app.disable('x-powered-by');
   // 200 ko : assez pour une running-config complète (édition de la config)
@@ -32,7 +37,7 @@ export function creerApp(config, executer) {
   app.get('/api/protections', (req, res) => {
     res.json({ interfaces: config.interfacesProtegees, vlans: config.vlanProteges, vlanGestion: config.vlanGestion });
   });
-  app.use('/api/switchs', routesSwitchs(config, executer));
+  app.use('/api/switchs', routesSwitchs(config, executer, surveillance));
 
   app.use((req, res) => res.status(404).json({ erreur: `Route inconnue : ${req.method} ${req.path}` }));
   app.use(gererErreurs);

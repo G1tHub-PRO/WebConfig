@@ -19,7 +19,7 @@ La page est **la baie réseau vue de face** :
 | Je veux… | Je clique sur… |
 |---|---|
 | Voir les infos du switch (modèle, IOS, n° de série, uptime) | l'étiquette avec le nom du switch (`SW1`) |
-| Voir l'état, la vitesse, le débit et les erreurs d'un port | le port |
+| Voir l'état, la vitesse, le débit et les erreurs d'un port | le port (débits entrant et sortant **en direct**, mis à jour toutes les 2 s, avec la trace des 2 dernières minutes) |
 | Changer le VLAN, le mode, la description ou faire un `shutdown` | le port, puis « Régler le port » |
 | Créer un VLAN | « Nouveau VLAN » à droite |
 | Voir la configuration (`show running-config`) | le port **CONSOLE** (les lignes `interface …` sont cliquables) |
@@ -31,6 +31,7 @@ La page est **la baie réseau vue de face** :
 | Supprimer un VLAN | la croix à droite de la bobine, **maintenue** (absente sur les VLAN protégés) |
 | Modifier la config du switch | le port **CONSOLE**, onglets **Éditer** (la running-config, seules les lignes changées partent), **Commandes** (console IOS, commandes dangereuses bloquées) et **Réglages** (nom, IP de gestion, passerelle, bannière) |
 | Ajouter un switch | l'**emplacement vide** sous les switchs : IP, utilisateur et mot de passe SSH (onglet Telnet : en construction) |
+| Retirer un switch de la baie | sa fiche (clic sur son étiquette) : bouton **maintenu**, puis **confirmation** dans une fenêtre (Entrée = Annuler) |
 | Voir les switchs qui ne répondent pas | le bouton orange « N switchs inaccessibles » (ils sont cachés sinon) |
 | Changer de thème | Sombre / Clair / Système en haut à droite |
 | Réorganiser la page | « Disposition » : glisser les blocs, choisir leur largeur (gardé dans le navigateur) |
@@ -38,7 +39,7 @@ La page est **la baie réseau vue de face** :
 
 Avant chaque modification, la fiche du port montre **les commandes IOS qui vont être tapées** sur le switch. En bas de page, un journal écrit comme les messages syslog d'IOS garde la trace de ce qui a été fait.
 
-Les actions qu'on ne veut pas faire par erreur demandent de **maintenir le bouton** (il se remplit d'orange) : `write memory`, couper un port (`shutdown`), supprimer un VLAN, envoyer une config modifiée, changer l'IP de gestion, retirer un switch. Un clic trop court ne fait rien.
+Les actions qu'on ne veut pas faire par erreur demandent de **maintenir le bouton** (il se remplit d'orange) : `write memory`, couper un port (`shutdown`), supprimer un VLAN, envoyer une config modifiée, changer l'IP de gestion, retirer un switch (qui demande en plus une confirmation). Un clic trop court ne fait rien.
 
 Les modifications ne sont **pas** sauvegardées automatiquement : un compteur orange rappelle qu'il faut faire `write memory`.
 

@@ -27,7 +27,11 @@ const ROUTES_AUTORISEES = [
   ['POST', /^\/switchs\/[\w-]+\/(vlans|sauvegarder|commandes|config|config\/apercu)$/],
   ['DELETE', /^\/switchs\/[\w-]+\/vlans\/\d{1,4}$/],
   ['PATCH', /^\/switchs\/[\w-]+\/(interfaces|systeme)$/],
+  ['GET', /^\/switchs\/[\w-]+\/debits$/],
 ];
+
+// Flux en continu (débits en temps réel) : relayés morceau par morceau, sans délai max
+const ROUTE_FLUX = /^\/switchs\/[\w-]+\/debits$/;
 
 /**
  * @param {object} config  résultat de lireConfig()
@@ -77,6 +81,10 @@ export function creerApp(config, faireFetch = fetch) {
       corps = JSON.stringify(req.body ?? {});
     }
 
+    if (req.method === 'GET' && ROUTE_FLUX.test(req.path)) {
+      return relayerFlux(url, entetes, req, res, config, faireFetch);
+    }
+
     try {
       const reponse = await faireFetch(url, {
         method: req.method,
@@ -124,4 +132,36 @@ export function creerApp(config, faireFetch = fetch) {
 
   app.use((req, res) => res.status(404).type('text/plain').send('Page introuvable'));
   return app;
+}
+
+/**
+ * Relaie un flux Server-Sent Events de l'API vers le navigateur, au fil de l'eau.
+ * La connexion vers l'API est coupée dès que la page se ferme.
+ */
+async function relayerFlux(url, entetes, req, res, config, faireFetch) {
+  const arret = new AbortController();
+  req.on('close', () => arret.abort());
+  let reponse;
+  try {
+    reponse = await faireFetch(url, { headers: { ...entetes, Accept: 'text/event-stream' }, signal: arret.signal });
+  } catch (err) {
+    if (arret.signal.aborted) return;
+    console.error(`Relais du flux ${url} impossible : ${err.message}`);
+    return res.status(502).json({ erreur: `Serveur API injoignable (${config.apiUrl}) : est-il démarré ?` });
+  }
+  if (!reponse.ok || !reponse.body) {
+    return res.status(reponse.status).type('application/json').send(await reponse.text());
+  }
+  res.status(200).set({
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders();
+  try {
+    for await (const morceau of reponse.body) res.write(morceau);
+  } catch {
+    // page fermée ou API arrêtée : on termine simplement
+  }
+  res.end();
 }

@@ -3,7 +3,7 @@
 //  - avec un port choisi : ses compteurs (show interfaces) et le formulaire
 //    pour le configurer (mode, VLAN, description, shutdown).
 
-import { el } from './dom.js';
+import { el, svg } from './dom.js';
 import { couleurVlan, texteSur } from './couleurs.js';
 import { maintenirPourConfirmer } from './interactions.js';
 
@@ -116,8 +116,8 @@ export function fichePort(p, vlans, actions) {
     el(
       'div',
       { class: 'compteurs__debits' },
-      blocDebit('entrant', p.debitEntreeBps, p.utilisationEntreePct, p.chargeRx),
-      blocDebit('sortant', p.debitSortieBps, p.utilisationSortiePct, p.chargeTx),
+      blocDebit(p, 'entree'),
+      blocDebit(p, 'sortie'),
     ),
     el(
       'dl',
@@ -137,19 +137,61 @@ export function fichePort(p, vlans, actions) {
   return el('div', { class: 'fiche-port' }, entete, compteurs, formulairePort([p], vlans, actions));
 }
 
-/** Débit en gros, avec l'utilisation en % et la charge IOS (x/255). */
-function blocDebit(sens, bps, pct, charge) {
-  const largeur = Math.min(100, Math.max(pct ?? 0, pct > 0 ? 0.6 : 0));
+/**
+ * Débit en gros, réglette d'utilisation et trace des 2 dernières minutes.
+ * Les valeurs sont remplacées toutes les ~2 s par le flux temps réel (voir majDebits).
+ */
+function blocDebit(p, sens) {
+  const entree = sens === 'entree';
+  const bps = entree ? p.debitEntreeBps : p.debitSortieBps;
+  const pct = entree ? p.utilisationEntreePct : p.utilisationSortiePct;
   return el(
     'div',
-    { class: 'debit' },
-    el('p', { class: 'debit__sens' }, sens),
+    { class: 'debit', 'data-port': p.port, 'data-sens': sens, 'data-bw': p.bandePassanteKbps ?? '' },
+    el('p', { class: 'debit__sens' }, entree ? 'entrant' : 'sortant', el('span', { class: 'debit__direct' }, 'direct')),
     el('p', { class: 'debit__valeur' }, debit(bps)),
     // Réglette 0-100 % : graduée tous les 10 %
     el('div', { class: 'reglette', role: 'img', 'aria-label': `utilisation ${pct ?? 0} %` },
-      el('span', { class: 'reglette__remplie', style: { width: `${largeur}%` } })),
-    el('p', { class: 'debit__pct' }, `${pct ?? '—'} % de la bande passante · charge ${charge ?? '—'}`),
+      el('span', { class: 'reglette__remplie', style: { width: `${largeurReglette(pct)}%` } })),
+    el('p', { class: 'debit__pct' }, `${pct ?? '—'} % de la bande passante`),
+    // Trace : 60 points, comme l'écran d'un oscilloscope
+    svg('svg', { class: 'debit__trace', viewBox: '0 0 59 20', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+      svg('polyline', { points: '' })),
   );
+}
+
+const largeurReglette = (pct) => Math.min(100, Math.max(pct ?? 0, pct > 0 ? 0.6 : 0));
+
+/**
+ * Met à jour sur place les débits affichés (fiche d'un port ou tableau de plusieurs ports),
+ * sans redessiner la fiche : la saisie en cours dans le formulaire est gardée.
+ * @param {HTMLElement} fiche
+ * @param {(port: string) => { entreeBps, sortieBps } | undefined} valeurs
+ * @param {(port: string, sens: string) => number[]} historique  derniers débits (bit/s)
+ */
+export function majDebits(fiche, valeurs, historique) {
+  for (const bloc of fiche.querySelectorAll('.debit[data-port]')) {
+    const { port, sens, bw } = bloc.dataset;
+    const v = valeurs(port);
+    if (!v) continue;
+    const bps = sens === 'entree' ? v.entreeBps : v.sortieBps;
+    bloc.querySelector('.debit__valeur').textContent = debit(bps);
+    const pct = bw && bps !== null ? Math.round((bps * 10) / Number(bw)) / 100 : null;
+    bloc.querySelector('.reglette__remplie').style.setProperty('width', `${largeurReglette(pct)}%`);
+    bloc.querySelector('.reglette').setAttribute('aria-label', `utilisation ${pct ?? 0} %`);
+    bloc.querySelector('.debit__pct').textContent = `${pct ?? '—'} % de la bande passante`;
+    const points = historique(port, sens);
+    const max = Math.max(8000, ...points);
+    const decalage = 60 - points.length;
+    bloc.querySelector('polyline').setAttribute(
+      'points',
+      points.map((b, i) => `${i + decalage},${(19.5 - (b / max) * 18.5).toFixed(2)}`).join(' '),
+    );
+  }
+  for (const cellule of fiche.querySelectorAll('td[data-port]')) {
+    const v = valeurs(cellule.dataset.port);
+    if (v) cellule.textContent = debit(cellule.dataset.sens === 'entree' ? v.entreeBps : v.sortieBps);
+  }
 }
 
 /** Commandes IOS que l'API enverra, dans le même ordre (aperçu ; c'est l'API qui fait foi). */
@@ -434,8 +476,8 @@ export function fichePlusieurs(ports, vlans, actions) {
               p.vlan,
             ),
             el('td', { class: 'tableau-ports__description' }, p.description || '—'),
-            el('td', null, debit(p.debitEntreeBps)),
-            el('td', null, debit(p.debitSortieBps)),
+            el('td', { 'data-port': p.port, 'data-sens': 'entree' }, debit(p.debitEntreeBps)),
+            el('td', { 'data-port': p.port, 'data-sens': 'sortie' }, debit(p.debitSortieBps)),
           ),
         ),
       ),

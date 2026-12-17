@@ -156,3 +156,31 @@ export function analyserShowInterfaces(sortie) {
   }
   return ports;
 }
+
+/**
+ * "show interfaces counters" : octets reçus et envoyés par port, depuis la
+ * dernière remise à zéro. Deux tableaux (In... puis Out...) :
+ *   Port            InOctets    InUcastPkts    InMcastPkts    InBcastPkts
+ *   Fa0/1          389451209        1236519           8120          10234
+ *   ...
+ *   Port           OutOctets   OutUcastPkts   OutMcastPkts   OutBcastPkts
+ * @returns {Map<string, { entree: number, sortie: number }>}  port court -> octets
+ */
+export function analyserShowIntCounters(sortie) {
+  const ports = new Map();
+  let sens = null;
+  for (const ligne of sortie.split('\n')) {
+    if (/^Port\s+InOctets/.test(ligne)) sens = 'entree';
+    else if (/^Port\s+OutOctets/.test(ligne)) sens = 'sortie';
+    else if (/^Port\s/.test(ligne)) sens = null; // autre tableau (erreurs...) : ignoré
+    else {
+      const m = /^([A-Z][a-z]\d+(?:\/\d+){1,2})\s+(\d+)/.exec(ligne);
+      if (m && sens) {
+        const port = ports.get(m[1]) ?? { entree: null, sortie: null };
+        port[sens] = Number(m[2]);
+        ports.set(m[1], port);
+      }
+    }
+  }
+  return ports;
+}
