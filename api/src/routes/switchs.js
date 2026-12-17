@@ -171,7 +171,8 @@ export function routesSwitchs(config, executer, surveillance) {
         `L'interface ${reglages.interface.court} est protégée (lien vers le serveur API ou uplink)`,
       );
     }
-    if (reglages.vlan !== undefined && config.vlanProteges.includes(reglages.vlan)) {
+    // VLAN 1 = retirer le port de son VLAN (il revient dans le VLAN par défaut) : permis
+    if (reglages.vlan !== undefined && reglages.vlan !== 1 && config.vlanProteges.includes(reglages.vlan)) {
       throw new ErreurInterdit(`Impossible de mettre un port dans le VLAN protégé ${reglages.vlan}`);
     }
     const commandes = commandesConfigInterface(reglages);
