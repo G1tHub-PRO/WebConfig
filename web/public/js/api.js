@@ -47,4 +47,8 @@ export const api = {
   apercuConfig: (sw, ancienne, nouvelle) => appeler('POST', `/switchs/${enc(sw)}/config/apercu`, { ancienne, nouvelle }),
   envoyerConfig: (sw, ancienne, nouvelle) => appeler('POST', `/switchs/${enc(sw)}/config`, { ancienne, nouvelle }),
   systeme: (sw, reglages) => appeler('PATCH', `/switchs/${enc(sw)}/systeme`, reglages),
+  // ponts et boucles
+  ponts: (sw) => appeler('GET', `/switchs/${enc(sw)}/ponts`),
+  protegerPonts: (sw, corps) => appeler('POST', `/switchs/${enc(sw)}/ponts/protection`, corps),
+  reactiverPort: (sw, port) => appeler('POST', `/switchs/${enc(sw)}/ponts/reactiver`, { port }),
 };

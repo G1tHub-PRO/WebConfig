@@ -30,6 +30,7 @@ La page est **la baie réseau vue de face** :
 | Changer la couleur d'un VLAN | la bobine du VLAN : roue des couleurs + code hexadécimal (partagé par toute l'équipe) |
 | Supprimer un VLAN | la croix à droite de la bobine, **maintenue** (absente sur les VLAN protégés) |
 | Modifier la config du switch | le port **CONSOLE**, onglets **Éditer** (la running-config, seules les lignes changées partent), **Commandes** (console IOS, commandes dangereuses bloquées) et **Réglages** (nom, IP de gestion, passerelle, bannière) |
+| Trouver un switch ou un hub branché sur une prise (pont, boucle) | le bloc **Ponts et boucles** : une étiquette par port à problème (Pont, Suspect, Coupé), la racine du spanning-tree, et les contre-mesures (BPDU Guard, Root Guard, storm-control, port-security) à poser sur tous les ports d'accès ou sur les ports choisis. Sur la façade, le numéro du port est marqué en jaune |
 | Ajouter un switch | l'**emplacement vide** sous les switchs : IP, utilisateur et mot de passe SSH (onglet Telnet : en construction) |
 | Retirer un switch de la baie | sa fiche (clic sur son étiquette) : bouton **maintenu**, puis **confirmation** dans une fenêtre (Entrée = Annuler) |
 | Voir les switchs qui ne répondent pas | le bouton orange « N switchs inaccessibles » (ils sont cachés sinon) |

@@ -194,7 +194,7 @@ function allumer(led, { couleur, duree }) {
  * @param {object} etat  { ports: Map, infos, modeLed, selection: Set, actif, occupe, enErreur }
  */
 export function mettreAJour(unite, etat) {
-  const { ports, infos, modeLed, selection, actif, occupe, enErreur } = etat;
+  const { ports, infos, modeLed, selection, actif, occupe, enErreur, alertes } = etat;
   unite.classList.toggle('unite--active', actif);
 
   // Façade construite (ou reconstruite) dès qu'on connaît la liste des ports
@@ -223,12 +223,16 @@ export function mettreAJour(unite, etat) {
     allumer(bouton.querySelector('.led'), etatLed(port, modeLed));
     bouton.classList.toggle('port--choisi', actif && selection.has(nom));
     bouton.classList.toggle('port--coupe', port?.statut === 'disabled');
+    // Marque "pont" / "suspect" / "bloque" posée par le scan des ponts
+    const alerte = alertes?.get(nom);
+    if (alerte) bouton.dataset.alerte = alerte.niveau;
+    else delete bouton.dataset.alerte;
     // Petite marque de couleur sous le numéro : le VLAN du port, même sans câble
     const vlan = port?.vlan;
     bouton.style.setProperty('--vlan', vlan === 'trunk' ? '#e4e4dc' : vlan ? couleurVlan(vlan).hex : 'transparent');
     bouton.classList.toggle('port--trunk', vlan === 'trunk');
     bouton.title = port
-      ? `${nom}${port.description ? ` · ${port.description}` : ''}\n${vlan === 'trunk' ? 'trunk' : `VLAN ${vlan}`} · ${expliquerLed(port, modeLed)}`
+      ? `${nom}${port.description ? ` · ${port.description}` : ''}\n${vlan === 'trunk' ? 'trunk' : `VLAN ${vlan}`} · ${expliquerLed(port, modeLed)}${alerte ? `\n⚠ ${alerte.raisons[0]}` : ''}`
       : nom;
   }
 

@@ -15,9 +15,12 @@ import { brancherDisposition } from './disposition.js';
 import { brancherTuto } from './tuto.js';
 import { choisirCouleur } from './roue.js';
 import { creerConsole } from './console.js';
+import { creerPanneauPonts } from './ponts.js';
 
 const RELECTURE_MS = 30_000; // relecture automatique des ports du switch choisi
 const POINTS_HISTORIQUE = 60; // trace des débits : 60 lectures (~2 min à 2 s)
+const SCAN_PONTS_MS = 60_000; // nouveau scan des ponts du switch choisi
+let panneauPonts = null; // bloc "Ponts et boucles"
 let recherche = null; // recherche de port (branchée au démarrage)
 let ouvrirConsole = () => {}; // fenêtre CONSOLE (créée au démarrage)
 
@@ -51,6 +54,8 @@ const actions = {
       etat.selection.clear();
       const d = donneesDe(nom);
       if (!d.ports) chargerSwitch(nom, { infos: !d.infos });
+      else chargerPonts(nom);
+      panneauPonts?.oublier();
     } else {
       etat.selection.clear(); // re-cliquer l'étiquette = revenir à la fiche du switch
     }
@@ -133,9 +138,48 @@ async function chargerSwitch(nom, { infos = true } = {}) {
     await chargerPorts(nom);
     const relies = [...donneesDe(nom).ports.values()].filter((p) => p.statut === 'connected').length;
     journal.info('PORTS', 'LUS', `${nom} : ${relies} port(s) reliés`);
+    if (nom === etat.actif) await chargerPonts(nom);
   } catch {
     // déjà dans le journal
   }
+}
+
+/**
+ * Scan des ponts et boucles. Chaque NOUVEAU problème (port qui passe en
+ * "pont", "suspect" ou "coupé", racine déplacée) est noté dans le journal.
+ */
+async function chargerPonts(nom) {
+  const d = donneesDe(nom);
+  try {
+    const ponts = await avecSsh(nom, () => api.ponts(nom));
+    const avant = d.ponts;
+    d.ponts = ponts;
+    d.erreurPonts = null;
+    d.alertes = new Map(ponts.ports.filter((p) => ['pont', 'suspect', 'bloque'].includes(p.niveau)).map((p) => [p.port, p]));
+    for (const p of d.alertes.values()) {
+      const ancien = avant?.ports.find((x) => x.port === p.port);
+      if (ancien?.niveau === p.niveau) continue;
+      const mnemonique = { pont: 'PONT', suspect: 'SUSPECT', bloque: 'ERR_DISABLE' }[p.niveau];
+      journal.erreur('STP', mnemonique, `${nom} ${p.port} : ${p.raisons[0]}`);
+    }
+    for (const a of ponts.alertes) {
+      if (a.niveau === 'critique' && !avant?.alertes.some((x) => x.message === a.message)) journal.erreur('STP', 'RACINE', `${nom} : ${a.message}`);
+    }
+  } catch (err) {
+    d.erreurPonts = err.message;
+  }
+  afficher();
+}
+
+/** Une action du bloc Ponts : modification comptée, puis ports et ponts relus. */
+async function actionPonts(travail, texteJournal) {
+  const nom = etat.actif;
+  const r = await avecSsh(nom, () => travail(nom));
+  compterModification(nom);
+  journal.notif('STP', 'CONTRE', `${nom} : ${texteJournal(r)}`);
+  await chargerPorts(nom).catch(() => {});
+  await chargerPonts(nom);
+  return r;
 }
 
 // ------------------------------------------------------------------------
@@ -369,6 +413,7 @@ function afficher() {
       actif: nom === etat.actif,
       occupe: d.occupe > 0,
       enErreur: d.enErreur,
+      alertes: d.alertes,
     });
   }
 
@@ -430,6 +475,13 @@ function afficher() {
   }
   suivreDebits();
   afficherBobines(d);
+  panneauPonts?.afficher({
+    sw,
+    ponts: d?.ponts,
+    occupe: d ? d.occupe > 0 : false,
+    erreur: d?.erreurPonts,
+    selection: [...etat.selection],
+  });
   recherche?.filtrer(); // garde les ports trouvés à jour après une relecture
 }
 
@@ -616,6 +668,13 @@ async function demarrer() {
     protections: () => etat.protections,
   });
   const ouvrirAjout = brancherAjout();
+  panneauPonts = creerPanneauPonts($('ponts'), {
+    choisirPort: (port) => etat.actif && actions.choisirPort(etat.actif, port),
+    couper: (port) => actionPonts((nom) => api.configurerPort(nom, { interface: port, active: false }), () => `${port} coupé (shutdown)`),
+    proteger: (corps) => actionPonts((nom) => api.protegerPonts(nom, corps), (r) => `protections posées sur ${r.ports.join(', ') || 'aucun port'}`),
+    reactiver: (port) => actionPonts((nom) => api.reactiverPort(nom, port), () => `${port} réactivé (shutdown / no shutdown)`),
+  });
+  $('bouton-scanner').addEventListener('click', () => etat.actif && chargerPonts(etat.actif));
   $('bouton-inaccessibles').addEventListener('click', () => {
     etat.montrerInaccessibles = !etat.montrerInaccessibles;
     afficher();
@@ -691,6 +750,12 @@ async function demarrer() {
     switchs: () => etat.switchs.map((sw) => ({ nom: sw.nom, ports: donneesDe(sw.nom).ports })),
     choisir: (nomSwitch, nomPort) => actions.choisirPort(nomSwitch, nomPort),
   });
+
+  // Scan régulier des ponts du switch choisi
+  setInterval(() => {
+    const d = etat.actif && donneesDe(etat.actif);
+    if (d && !document.hidden && d.occupe === 0 && d.ponts) chargerPonts(etat.actif);
+  }, SCAN_PONTS_MS);
 
   // Onglet caché : on coupe le flux des débits (la session SSH se ferme côté API)
   document.addEventListener('visibilitychange', suivreDebits);

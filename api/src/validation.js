@@ -274,3 +274,61 @@ export function validerSysteme(corps) {
   if (Object.keys(resultat).length === 0) throw new ErreurValidation('Aucun réglage à appliquer');
   return resultat;
 }
+
+/**
+ * Contre-mesures contre les ponts et les boucles, sur des ports d'accès :
+ * {
+ *   "ports": ["Fa0/7", "Fa0/9"] ou "acces" (tous les ports d'accès non protégés),
+ *   "bpduguard": true,          // PortFast + BPDU Guard : le port se coupe s'il reçoit un BPDU
+ *   "rootguard": true,          // Root Guard : un switch branché ici ne peut pas devenir racine
+ *   "stormControl": 5,          // % de broadcast au-delà duquel le port se coupe (0 = retirer)
+ *   "portSecurity": 2,          // nombre max d'adresses MAC sur le port (0 = retirer)
+ *   "reactivationAuto": 300     // err-disabled réactivé seul après N secondes (0 = jamais)
+ * }
+ * Chaque réglage est facultatif ; false / 0 retire la protection.
+ */
+export function validerProtectionPonts(corps) {
+  verifierObjet(corps);
+  const champs = ['ports', 'bpduguard', 'rootguard', 'stormControl', 'portSecurity', 'reactivationAuto'];
+  refuserChampsInconnus(corps, champs);
+  const reglages = {};
+
+  if (corps.ports === 'acces') reglages.ports = 'acces';
+  else if (Array.isArray(corps.ports) && corps.ports.length > 0 && corps.ports.length <= 64) {
+    const vus = new Map();
+    for (const p of corps.ports) {
+      const port = normaliserInterface(p);
+      vus.set(port.court, port);
+    }
+    reglages.ports = [...vus.values()];
+  } else if (corps.ports !== undefined) {
+    throw new ErreurValidation('"ports" doit être "acces" ou une liste de 1 à 64 ports');
+  }
+
+  for (const champ of ['bpduguard', 'rootguard']) {
+    if (corps[champ] === undefined) continue;
+    if (typeof corps[champ] !== 'boolean') throw new ErreurValidation(`"${champ}" doit valoir true ou false`);
+    reglages[champ] = corps[champ];
+  }
+  if (corps.stormControl !== undefined) {
+    const n = corps.stormControl;
+    // IOS accepte 0.00 à 100.00 : deux décimales au plus
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 100 || Math.round(n * 100) !== n * 100) {
+      throw new ErreurValidation('"stormControl" doit être un pourcentage entre 0 et 100 (0 = retirer)');
+    }
+    reglages.stormControl = n;
+  }
+  if (corps.portSecurity !== undefined) reglages.portSecurity = entier(corps.portSecurity, 0, 64, 'portSecurity');
+  if (corps.reactivationAuto !== undefined) {
+    const s = corps.reactivationAuto;
+    if (s !== 0) entier(s, 30, 86400, 'reactivationAuto');
+    reglages.reactivationAuto = s;
+  }
+
+  const parPort = ['bpduguard', 'rootguard', 'stormControl', 'portSecurity'].some((c) => c in reglages);
+  if (parPort && !reglages.ports) throw new ErreurValidation('"ports" est obligatoire pour une protection de port');
+  if (!parPort && !('reactivationAuto' in reglages)) {
+    throw new ErreurValidation('Rien à faire : choisir au moins une protection', { champsAutorises: champs });
+  }
+  return reglages;
+}
