@@ -24,7 +24,7 @@ const ROUTES_AUTORISEES = [
   ['POST', /^\/switchs$/],
   ['DELETE', /^\/switchs\/[\w-]+$/],
   ['GET', /^\/switchs\/[\w-]+\/(infos|config|ports|ponts)$/],
-  ['POST', /^\/switchs\/[\w-]+\/(vlans|sauvegarder|commandes|config|config\/apercu|ponts\/protection|ponts\/reactiver)$/],
+  ['POST', /^\/switchs\/[\w-]+\/(vlans|sauvegarder|commandes|config|config\/apercu|ponts\/reactiver)$/],
   ['DELETE', /^\/switchs\/[\w-]+\/vlans\/\d{1,4}$/],
   ['PATCH', /^\/switchs\/[\w-]+\/(interfaces|systeme)$/],
   ['GET', /^\/switchs\/[\w-]+\/debits$/],

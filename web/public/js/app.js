@@ -144,10 +144,7 @@ async function chargerSwitch(nom, { infos = true } = {}) {
   }
 }
 
-/**
- * Scan des ponts et boucles. Chaque NOUVEAU problème (port qui passe en
- * "pont", "suspect" ou "coupé", racine déplacée) est noté dans le journal.
- */
+/** Recherche des boucles. Chaque NOUVELLE boucle est notée dans le journal. */
 async function chargerPonts(nom) {
   const d = donneesDe(nom);
   try {
@@ -155,15 +152,14 @@ async function chargerPonts(nom) {
     const avant = d.ponts;
     d.ponts = ponts;
     d.erreurPonts = null;
-    d.alertes = new Map(ponts.ports.filter((p) => ['pont', 'suspect', 'bloque'].includes(p.niveau)).map((p) => [p.port, p]));
-    for (const p of d.alertes.values()) {
-      const ancien = avant?.ports.find((x) => x.port === p.port);
-      if (ancien?.niveau === p.niveau) continue;
-      const mnemonique = { pont: 'PONT', suspect: 'SUSPECT', bloque: 'ERR_DISABLE' }[p.niveau];
-      journal.erreur('STP', mnemonique, `${nom} ${p.port} : ${p.raisons[0]}`);
-    }
-    for (const a of ponts.alertes) {
-      if (a.niveau === 'critique' && !avant?.alertes.some((x) => x.message === a.message)) journal.erreur('STP', 'RACINE', `${nom} : ${a.message}`);
+    // Marques sur la façade : port en boucle, ou coupé à cause d'une boucle
+    d.alertes = new Map();
+    for (const b of ponts.boucles) {
+      for (const port of b.ports) d.alertes.set(port, { niveau: b.type === 'coupe' ? 'bloque' : 'boucle', raisons: [b.message] });
+      // Nouvelle boucle depuis le dernier scan : notée dans le journal
+      if (!avant?.boucles.some((x) => x.ports.join() === b.ports.join() && x.type === b.type)) {
+        journal.erreur('STP', b.type === 'coupe' ? 'ERR_DISABLE' : 'BOUCLE', `${nom} ${b.ports.join(' + ')} : ${b.message}`);
+      }
     }
   } catch (err) {
     d.erreurPonts = err.message;
@@ -171,7 +167,7 @@ async function chargerPonts(nom) {
   afficher();
 }
 
-/** Une action du bloc Ponts : modification comptée, puis ports et ponts relus. */
+/** Une action du bloc Ponts : modification comptée, puis ports et boucles relus. */
 async function actionPonts(travail, texteJournal) {
   const nom = etat.actif;
   const r = await avecSsh(nom, () => travail(nom));
@@ -480,7 +476,6 @@ function afficher() {
     ponts: d?.ponts,
     occupe: d ? d.occupe > 0 : false,
     erreur: d?.erreurPonts,
-    selection: [...etat.selection],
   });
   recherche?.filtrer(); // garde les ports trouvés à jour après une relecture
 }
@@ -671,7 +666,6 @@ async function demarrer() {
   panneauPonts = creerPanneauPonts($('ponts'), {
     choisirPort: (port) => etat.actif && actions.choisirPort(etat.actif, port),
     couper: (port) => actionPonts((nom) => api.configurerPort(nom, { interface: port, active: false }), () => `${port} coupé (shutdown)`),
-    proteger: (corps) => actionPonts((nom) => api.protegerPonts(nom, corps), (r) => `protections posées sur ${r.ports.join(', ') || 'aucun port'}`),
     reactiver: (port) => actionPonts((nom) => api.reactiverPort(nom, port), () => `${port} réactivé (shutdown / no shutdown)`),
   });
   $('bouton-scanner').addEventListener('click', () => etat.actif && chargerPonts(etat.actif));

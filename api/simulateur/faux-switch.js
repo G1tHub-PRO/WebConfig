@@ -26,13 +26,15 @@ export class FauxSwitch {
     this.banniere = null;
     this.adresse = '0011.2233.4400'; // MAC du pont (spanning-tree)
     this.recuperation = { causes: new Set(), intervalle: 300 }; // errdisable recovery
-    // Ce qui est branché derrière certains ports, pour la détection des ponts :
-    //  - Fa0/7 : un switch géré qui parle spanning-tree, avec une priorité basse
-    //    (4096) : sans Root Guard, il devient la racine ;
-    //  - Fa0/9 : un petit switch non géré (pas de BPDU), 4 PC derrière.
+    // Ce qui est branché derrière certains ports, pour la détection des boucles :
+    //  - Fa0/7 : un autre switch, normal (pas d'alerte) ;
+    //  - Fa0/13 et Fa0/15 : DEUX câbles vers le même switch (priorité 4096, il est
+    //    la racine) : boucle, le spanning-tree bloque Fa0/15.
+    const voisinDouble = { bpdu: true, priorite: 4096, adresse: 'ac7e.8af9.b800', macs: ['ac7e.8af9.b801'] };
     this.intrus = new Map([
-      ['Fa0/7', { bpdu: true, priorite: 4096, adresse: '00aa.bb01.0700', macs: ['00aa.bb01.0701', '0050.56c0.0a07', '0050.56c0.0b07'] }],
-      ['Fa0/9', { bpdu: false, macs: ['3c52.8201.1109', '3c52.8201.2209', '3c52.8201.3309', 'b827.eb10.4409'] }],
+      ['Fa0/7', { bpdu: true, priorite: 32768, adresse: '00ca.e5e1.5213', macs: ['00ca.e5e1.5213', '0050.56c0.0a07'] }],
+      ['Fa0/13', voisinDouble],
+      ['Fa0/15', voisinDouble],
     ]);
     // Voisin légitime sur l'uplink Gi0/1 (switch de cœur, priorité normale)
     this.voisinUplink = { priorite: 32768, adresse: '0011.2233.5500' };
@@ -377,7 +379,11 @@ export class FauxSwitch {
         const p = this.ports.get(court) ?? {};
         const voisin = voisins.find((v) => v.port === court);
         const casse = voisin && p.rootguard && comparer(voisin, moi) < 0;
-        const role = casse ? 'broken  (Root Inconsistent)' : court === portRacine ? 'root forwarding' : 'designated forwarding';
+        const meilleur = voisin && comparer(voisin, moi) < 0;
+        const role = casse ? 'broken  (Root Inconsistent)'
+          : court === portRacine ? 'root forwarding'
+            : meilleur && voisin.adresse === racine.adresse ? 'alternate blocking' // 2e câble vers la racine : boucle bloquée
+              : 'designated forwarding';
         const designe = court === portRacine || (voisin && comparer(voisin, moi) < 0) ? voisin : moi;
         const recus = voisin ? 1800 + secondes : 0;
         const lignes = [

@@ -317,21 +317,3 @@ export function analyserErrDisabled(sortie) {
   }
   return ports;
 }
-
-/**
- * "show mac address-table dynamic" -> port -> adresses MAC apprises.
- *   Vlan    Mac Address       Type        Ports
- *     10    0050.7966.6800    DYNAMIC     Fa0/1
- * @returns {Map<string, { vlan: number, mac: string }[]>}
- */
-export function analyserTableMac(sortie) {
-  const ports = new Map();
-  for (const ligne of sortie.split(/\r?\n/)) {
-    const m = /^\s*(\d+)\s+([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})\s+\S+\s+((?:Fa|Gi|Te)\d+(?:\/\d+){1,2})\s*$/i.exec(ligne);
-    if (!m) continue;
-    const liste = ports.get(m[3]) ?? [];
-    liste.push({ vlan: Number(m[1]), mac: m[2].toLowerCase() });
-    ports.set(m[3], liste);
-  }
-  return ports;
-}

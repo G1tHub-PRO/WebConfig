@@ -24,7 +24,7 @@ const ETAPES = [
   ['#bouton-sauver', 'write memory', "Enregistre la configuration dans le switch pour qu'elle survive à un redémarrage. Il faut maintenir le bouton appuyé une seconde."],
   ['[data-bloc="fiche"]', 'La fiche', 'Les détails du switch ou du port choisi, et le formulaire pour le régler. Les commandes IOS envoyées sont montrées avant.'],
   ['[data-bloc="vlan"]', 'Les VLAN', "Les VLAN du switch. Cliquer la bobine d'un VLAN pour choisir sa couleur de cordon. La croix supprime le VLAN (maintenir appuyé). Le formulaire du bas crée un VLAN."],
-  ['[data-bloc="ponts"]', 'Ponts et boucles', "Repère un switch ou un hub branché sur un port d'accès (BPDU reçus, trop d'adresses MAC, racine du spanning-tree déplacée) et pose les contre-mesures : BPDU Guard, Root Guard, storm-control, port-security. Les ports concernés portent une marque sur la façade."],
+  ['[data-bloc="ponts"]', 'Ponts et boucles', "Repère les boucles : deux câbles vers le même switch, ou un port coupé par le switch à cause d'une boucle. Le bouton coupe le câble en trop (maintenir appuyé). Les ports concernés sont marqués sur la façade."],
   ['[data-bloc="journal"]', 'Le journal', 'Tout ce qui a été fait, écrit comme les messages syslog du switch.'],
   ['#choix-theme', 'Thème', "Sombre, clair, ou comme l'appareil."],
   ['#bouton-disposition', 'Disposition', "Déplacer les blocs de la page et choisir leur largeur. C'est gardé dans ce navigateur."],
