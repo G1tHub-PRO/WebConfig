@@ -16,7 +16,7 @@ function remplir(noeud, attributs, enfants) {
       noeud.setAttribute(cle, valeur === true ? '' : String(valeur));
     }
   }
-  for (const enfant of enfants.flat()) {
+  for (const enfant of enfants.flat(Infinity)) {
     if (enfant === null || enfant === undefined || enfant === false) continue;
     noeud.append(enfant instanceof Node ? enfant : document.createTextNode(String(enfant)));
   }

@@ -181,23 +181,29 @@ button, input, select { font: inherit; color: inherit; }
    --------------------------------------------------------------------- */
 
 .bouton {
+  position: relative;
   padding: 7px 14px;
   border: 1px solid #5b6168;
   border-radius: 2px;
-  background: #3a3f45;
+  background-color: #3a3f45;
+  /* remplissage orange du "maintenir pour confirmer" (largeur 0 au repos) */
+  background-image: linear-gradient(var(--led-orange), var(--led-orange));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition: background-size .25s ease-out;
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
   cursor: pointer;
 }
-.bouton:hover { background: #474c53; }
+.bouton:hover { background-color: #474c53; }
 .bouton:disabled { opacity: .5; cursor: progress; }
 .bouton--fort {
-  background: var(--ruban);
+  background-color: var(--ruban);
   border-color: var(--ruban);
   color: #111;
 }
-.bouton--fort:hover { background: #fff; }
+.bouton--fort:hover { background-color: #fff; }
 .bouton--discret {
   border: 0;
   background: none;
@@ -831,3 +837,227 @@ input:user-invalid { border-color: var(--led-orange); }
   .signaletique { grid-template-columns: 1fr; }
   .signaletique dd { margin-bottom: 6px; }
 }
+
+/* =====================================================================
+   Micro-interactions
+   ===================================================================== */
+
+/* ---- Maintenir pour confirmer (write memory, shutdown) ----
+   Le bouton se remplit d'orange pendant le maintien ; relâché trop tôt,
+   une bulle rappelle qu'il faut garder appuyé. */
+.bouton.en-maintien {
+  background-size: 100% 100%;
+  transition: background-size var(--maintien, 1s) linear;
+  color: #111;
+}
+.bouton.maintien-trop-court::after {
+  content: 'Garder appuyé';
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 3px 8px;
+  background: var(--led-orange);
+  color: #111;
+  font-size: 14px;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
+  animation: apparait .15s ease-out;
+  z-index: 2;
+}
+@keyframes apparait { from { opacity: 0; transform: translateY(-3px); } }
+
+/* ---- Sélecteur access / trunk : le curseur glisse sous l'option choisie ---- */
+.segmente {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border: 1px solid #4a5056;
+  border-radius: 3px;
+  background: #101214;
+}
+.segmente::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 2px;
+  background: var(--ruban);
+  /* léger dépassement à l'arrivée, comme un curseur qui rebondit */
+  transition: transform .35s cubic-bezier(.3, 1.45, .55, 1);
+}
+.segmente:has(input[value="trunk"]:checked)::before { transform: translateX(100%); }
+.interrupteur-mode .segmente label {
+  position: relative; /* au-dessus du curseur */
+  justify-content: center;
+  margin: 0;
+  padding: 4px 22px;
+  min-width: 96px;
+  transition: color .2s;
+}
+.segmente label:has(input:checked) { color: #111; }
+.segmente input { position: absolute; opacity: 0; pointer-events: none; }
+.segmente:has(input:focus-visible) { outline: 2px solid var(--ruban); outline-offset: 2px; }
+
+/* ---- Interrupteur shutdown : le bouton s'étire quand on appuie ---- */
+.interrupteur {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.interrupteur input { position: absolute; opacity: 0; pointer-events: none; }
+.interrupteur__piste {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  border-radius: 999px;
+  background: #34383d;
+  box-shadow: inset 0 1px 3px #000;
+  transition: background-color .2s;
+}
+/* le rond */
+.interrupteur__piste::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #9aa1a8;
+  transition: left .3s cubic-bezier(.3, 1.5, .55, 1), width .15s ease, background-color .2s;
+}
+/* appui : le rond s'étire */
+.interrupteur:active .interrupteur__piste::before { width: 28px; }
+.interrupteur input:checked + .interrupteur__piste { background: #1f4d2c; }
+.interrupteur input:checked + .interrupteur__piste::before {
+  left: calc(100% - 24px);
+  background: var(--led-verte);
+  box-shadow: 0 0 8px var(--led-verte);
+}
+.interrupteur:active input:checked + .interrupteur__piste::before { left: calc(100% - 32px); }
+.interrupteur input:focus-visible + .interrupteur__piste { outline: 2px solid var(--ruban); outline-offset: 2px; }
+.interrupteur input:not(:checked) ~ .interrupteur__texte { color: var(--led-orange); }
+
+/* ---- Bouton Appliquer qui change de forme ---- */
+.bouton--morphe {
+  interpolate-size: allow-keywords; /* permet d'animer la largeur "auto" (Chrome, Edge) */
+  transition: width .3s ease, background-color .3s, color .3s, background-size .25s ease-out;
+}
+.bouton--morphe[data-etat="envoi"] {
+  background-color: #3a3f45;
+  border-color: #5b6168;
+  color: var(--texte);
+  cursor: progress;
+}
+/* petite LED qui clignote pendant l'envoi, comme SYST */
+.bouton--morphe[data-etat="envoi"]::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 7px;
+  margin-right: 10px;
+  vertical-align: 2px;
+  background: var(--led-verte);
+  box-shadow: 0 0 6px var(--led-verte);
+  animation: clignote .35s steps(1) infinite;
+}
+.bouton--morphe[data-etat="ok"] {
+  background-color: var(--led-verte);
+  border-color: var(--led-verte);
+  color: #0b2814;
+}
+
+/* ---- Squelette pendant la lecture SSH ---- */
+.squelette {
+  display: inline-block;
+  height: .9em;
+  max-width: 100%;
+  vertical-align: -1px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgb(0 0 0 / .12) 0 40%, rgb(0 0 0 / .04) 50%, rgb(0 0 0 / .12) 60% 100%) 0 0 / 300% 100%;
+  animation: ondule 1.4s linear infinite;
+}
+.bobine--squelette .squelette {
+  height: 1.1em;
+  background-image: linear-gradient(90deg, #262a2f 0 40%, #353a40 50%, #262a2f 60% 100%);
+}
+.bobine--squelette::before { background: #262a2f; animation: ondule 1.4s linear infinite; }
+@keyframes ondule { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* ---- Recherche : la loupe se déplie en champ ---- */
+.recherche {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  border: 1px solid #5b6168;
+  border-radius: 2px;
+  background: #1a1d21;
+}
+.recherche__loupe {
+  position: relative;
+  width: 36px;
+  height: 34px;
+  flex: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+/* loupe dessinée : un cercle et un manche */
+.recherche__loupe::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--serigraphie);
+  border-radius: 50%;
+}
+.recherche__loupe::after {
+  content: '';
+  position: absolute;
+  left: 22px;
+  top: 21px;
+  width: 7px;
+  height: 2px;
+  background: var(--serigraphie);
+  transform: rotate(45deg);
+  transform-origin: left center;
+}
+.recherche__champ {
+  width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  transition: width .35s cubic-bezier(.3, 1.2, .5, 1), opacity .2s;
+}
+.recherche--ouverte .recherche__champ { width: 230px; padding: 0 8px 0 0; opacity: 1; }
+.recherche__champ:focus { outline: none; }
+.recherche:has(.recherche__champ:focus-visible) { outline: 2px solid var(--ruban); outline-offset: 2px; }
+.recherche__compte { font-family: var(--mono); font-size: 11px; color: var(--texte-doux); white-space: nowrap; }
+.recherche--ouverte .recherche__compte:not(:empty) { padding-right: 10px; }
+
+/* Ports trouvés : entourés, les autres s'effacent */
+.switchs.en-recherche .port:not(.port--trouve) { opacity: .3; }
+.port--trouve { box-shadow: 0 0 0 2px var(--led-orange); animation: trouve .6s ease-out; }
+@keyframes trouve { from { box-shadow: 0 0 0 8px rgb(255 173 31 / 0); } }
+
+@media (max-width: 700px) {
+  .recherche--ouverte .recherche__champ { width: 150px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmente::before, .interrupteur__piste::before, .recherche__champ, .bouton--morphe { transition: none; }
+  .squelette, .bobine--squelette::before, .port--trouve { animation: none; }
+}
+/* La croix native du champ de recherche fait doublon avec Échap / la loupe */
+.recherche__champ::-webkit-search-cancel-button { display: none; }

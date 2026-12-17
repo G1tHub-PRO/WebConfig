@@ -23,10 +23,13 @@ La page est **la baie réseau vue de face** :
 | Changer le VLAN, le mode, la description ou faire un `shutdown` | le port, puis « Régler le port » |
 | Créer un VLAN | « Nouveau VLAN » à droite |
 | Voir la configuration (`show running-config`) | le port **CONSOLE** (les lignes `interface …` sont cliquables) |
-| Sauvegarder (`write memory`) | le bouton en haut à droite |
+| Sauvegarder (`write memory`) | le bouton en haut à droite, **maintenu appuyé 1 s** |
+| Trouver un port (numéro, `fa0/5`, `vlan 10`, morceau de description) | la loupe en haut, ou la touche `/` |
 | Relire l'état des ports | « Relire les ports » (sinon relecture automatique toutes les 30 s) |
 
 Avant chaque modification, la fiche du port montre **les commandes IOS qui vont être tapées** sur le switch. En bas de page, un journal écrit comme les messages syslog d'IOS garde la trace de ce qui a été fait.
+
+Les actions qu'on ne veut pas faire par erreur demandent de **maintenir le bouton** (il se remplit d'orange) : `write memory`, et couper un port (`shutdown`). Un clic trop court ne fait rien.
 
 Les modifications ne sont **pas** sauvegardées automatiquement : un compteur orange rappelle qu'il faut faire `write memory`.
 
@@ -100,6 +103,8 @@ web/
 │       ├── fiche.js         fiche du switch, fiche et formulaire d'un port
 │       ├── couleurs.js      couleur de cordon de chaque VLAN
 │       ├── journal.js       journal façon syslog
+│       ├── interactions.js  « maintenir pour confirmer »
+│       ├── recherche.js     recherche d'un port
 │       └── dom.js           création d'éléments (sans innerHTML)
 └── test/                    tests (npm test)
 ```
