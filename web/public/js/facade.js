@@ -1,8 +1,11 @@
-// Dessin d'un switch dans la baie : la façade d'un 2960 Plus 24 ports
-// (24 ports FastEthernet sur deux rangées, 2 uplinks Gigabit, port console)
-// et les cordons branchés, dans la couleur de leur VLAN.
+// Dessin d'un switch dans la baie : sa façade (ports sur deux rangées,
+// uplinks, port console) et les cordons branchés, dans la couleur de leur VLAN.
 //
-// Rangées comme sur le vrai switch : ports impairs en haut, pairs en bas.
+// La façade est construite d'après les ports que le switch annonce
+// (show interfaces status) : un 2960 Plus 24 ports, un 8 ports ou un 48 ports
+// ont chacun la bonne façade. Avant la première lecture, la zone des ports est vide.
+//
+// Rangées comme sur un vrai switch : ports impairs en haut, pairs en bas.
 // Les cordons de la rangée du haut partent vers le passe-câbles du haut,
 // ceux du bas vers le passe-câbles du bas : ils ne cachent jamais un port.
 
@@ -10,12 +13,38 @@ import { el, svg } from './dom.js';
 import { etatLed, expliquerLed, MODES } from './leds.js';
 import { couleurVlan } from './couleurs.js';
 
-export const PORTS_FA = Array.from({ length: 24 }, (_, i) => `Fa0/${i + 1}`);
-export const PORTS_GI = ['Gi0/1', 'Gi0/2'];
+/** "Fa0/12" -> { type: 'Fa', numero: 12 } */
+function decouper(nom) {
+  const m = /^([A-Za-z]+)([\d/]*?)(\d+)$/.exec(nom);
+  return m ? { type: m[1], numero: Number(m[3]) } : { type: nom, numero: 0 };
+}
+
+/**
+ * Range les ports annoncés par le switch :
+ *  - ports principaux = la famille la plus nombreuse (Fa sur un 2960 Plus, Gi sur un 2960X) ;
+ *  - uplinks = les autres (Gi0/1, Gi0/2, Te1/0/1...).
+ * @param {string[]} noms
+ */
+export function organiserPorts(noms) {
+  const familles = new Map();
+  for (const nom of noms) {
+    const { type } = decouper(nom);
+    if (!familles.has(type)) familles.set(type, []);
+    familles.get(type).push(nom);
+  }
+  const parNumero = (a, b) => decouper(a).numero - decouper(b).numero;
+  const triees = [...familles.values()].sort((a, b) => b.length - a.length);
+  const principaux = (triees[0] ?? []).sort(parNumero);
+  const uplinks = triees.slice(1).flat().sort(parNumero);
+  const colonnes = Math.ceil(principaux.length / 2);
+  // Groupes de 6 colonnes (12 ports) comme sur les Catalyst ; un 8 ports = 1 groupe de 4
+  const parGroupe = colonnes <= 6 ? colonnes : 6;
+  return { principaux, uplinks, colonnes, parGroupe };
+}
 
 /** Bouton d'un port RJ45. haut = rangée du haut (clip du connecteur vers le haut). */
 function boutonPort(nom, haut, actions) {
-  const numero = nom.split('/')[1];
+  const numero = decouper(nom).numero;
   return el(
     'button',
     {
@@ -23,7 +52,8 @@ function boutonPort(nom, haut, actions) {
       class: `port ${haut ? 'port--haut' : 'port--bas'}`,
       'data-port': nom,
       'aria-label': `Port ${nom}`,
-      onclick: () => actions.choisirPort(nom),
+      // Ctrl+clic (ou Cmd+clic sur Mac) : ajoute le port à la sélection
+      onclick: (e) => actions.choisirPort(nom, e.ctrlKey || e.metaKey),
     },
     el('span', { class: 'port__numero', 'aria-hidden': 'true' }, numero),
     el('span', { class: 'port__trou', 'aria-hidden': 'true' }),
@@ -31,36 +61,57 @@ function boutonPort(nom, haut, actions) {
   );
 }
 
+/** Ports rangés en colonnes de deux (impair en haut, pair en bas). */
+function colonnesDe(noms, actions) {
+  const colonnes = [];
+  for (let i = 0; i < noms.length; i += 2) {
+    colonnes.push(
+      el(
+        'div',
+        { class: 'colonne-ports' },
+        boutonPort(noms[i], true, actions),
+        noms[i + 1] ? boutonPort(noms[i + 1], false, actions) : null,
+      ),
+    );
+  }
+  return colonnes;
+}
+
+/** (Re)construit la zone des ports d'une unité à partir de la liste des ports. */
+function construirePorts(unite, noms, actions) {
+  const { principaux, uplinks, colonnes, parGroupe } = organiserPorts(noms);
+  const toutes = colonnesDe(principaux, actions);
+  const groupes = [];
+  for (let i = 0; i < toutes.length; i += parGroupe) {
+    groupes.push(el('div', { class: 'groupe-ports' }, toutes.slice(i, i + parGroupe)));
+  }
+  const facade = unite.querySelector('.facade');
+  facade.style.setProperty('--colonnes', colonnes);
+  facade.style.setProperty('--groupes', groupes.length);
+  facade.style.setProperty('--uplinks', Math.max(1, Math.ceil(uplinks.length / 2)));
+  facade.classList.toggle('facade--dense', colonnes > 12);
+  unite.querySelector('.bloc-ports').replaceChildren(...groupes);
+
+  // Uplinks : RJ45 + cage SFP à côté (ports "double usage" des 2960), en colonnes de deux au-delà de 2
+  const blocUplinks = unite.querySelector('.bloc-uplinks');
+  blocUplinks.hidden = uplinks.length === 0;
+  blocUplinks.replaceChildren(
+    ...(uplinks.length <= 2
+      ? uplinks.map((nom) =>
+          el('div', { class: 'uplink' }, boutonPort(nom, true, actions), el('span', { class: 'sfp', 'aria-hidden': 'true' })),
+        )
+      : colonnesDe(uplinks, actions)),
+  );
+  unite.dataset.signature = noms.join(',');
+}
+
 /** Crée l'unité 1U d'un switch (sans données : elles arrivent avec mettreAJour). */
 export function creerUnite(sw, actionsBaie) {
   // Les ports de cette unité savent à quel switch ils appartiennent
-  const actions = { ...actionsBaie, choisirPort: (port) => actionsBaie.choisirPort(sw.nom, port) };
-  // 24 ports en 12 colonnes, groupées par 6 comme sur la façade
-  const groupes = [0, 1].map((g) =>
-    el(
-      'div',
-      { class: 'groupe-ports' },
-      Array.from({ length: 6 }, (_, c) => {
-        const col = g * 6 + c; // 0..11
-        return el(
-          'div',
-          { class: 'colonne-ports' },
-          boutonPort(`Fa0/${col * 2 + 1}`, true, actions),
-          boutonPort(`Fa0/${col * 2 + 2}`, false, actions),
-        );
-      }),
-    ),
-  );
-
-  // Uplinks double usage : RJ45 cuivre + cage SFP pour la fibre
-  const uplinks = PORTS_GI.map((nom) =>
-    el(
-      'div',
-      { class: 'uplink' },
-      boutonPort(nom, true, actions),
-      el('span', { class: 'sfp', 'data-sfp': nom, 'aria-hidden': 'true' }),
-    ),
-  );
+  const actions = {
+    ...actionsBaie,
+    choisirPort: (port, ajouter) => actionsBaie.choisirPort(sw.nom, port, ajouter),
+  };
 
   const facade = el(
     'div',
@@ -92,14 +143,14 @@ export function creerUnite(sw, actionsBaie) {
         ),
       ),
     ),
-    el('div', { class: 'bloc-ports' }, groupes),
-    el('div', { class: 'bloc-uplinks' }, uplinks),
+    el('div', { class: 'bloc-ports' }, el('p', { class: 'facade__attente' }, 'lecture des ports…')),
+    el('div', { class: 'bloc-uplinks', hidden: true }),
     el(
       'button',
       {
         type: 'button',
         class: 'port-console',
-        title: 'Ouvrir la running-config',
+        title: 'Ouvrir la configuration (running-config)',
         onclick: () => actions.ouvrirConsole(sw.nom),
       },
       el('span', { class: 'port__trou', 'aria-hidden': 'true' }),
@@ -108,7 +159,7 @@ export function creerUnite(sw, actionsBaie) {
     el('div', { class: 'oreille' }, el('span', { class: 'trou-vis' }), el('span', { class: 'trou-vis' })),
   );
 
-  return el(
+  const unite = el(
     'article',
     { class: 'unite', 'data-switch': sw.nom, 'aria-label': `Switch ${sw.nom} (${sw.ip})` },
     el('div', { class: 'passe-cables passe-cables--haut' }),
@@ -123,6 +174,8 @@ export function creerUnite(sw, actionsBaie) {
     ),
     svg('svg', { class: 'cordons', 'aria-hidden': 'true' }),
   );
+  unite.actions = actions; // gardé pour reconstruire les ports plus tard
+  return unite;
 }
 
 /** Applique l'état d'une LED (classes + durée de clignotement en variable CSS). */
@@ -138,13 +191,18 @@ function allumer(led, { couleur, duree }) {
 /**
  * Met à jour une unité avec les dernières données.
  * @param {HTMLElement} unite
- * @param {object} etat  { ports: Map, infos, modeLed, portChoisi, actif, occupe, enErreur }
+ * @param {object} etat  { ports: Map, infos, modeLed, selection: Set, actif, occupe, enErreur }
  */
 export function mettreAJour(unite, etat) {
-  const { ports, infos, modeLed, portChoisi, actif, occupe, enErreur } = etat;
+  const { ports, infos, modeLed, selection, actif, occupe, enErreur } = etat;
   unite.classList.toggle('unite--active', actif);
 
-  unite.querySelector('[data-modele]').textContent = infos?.modele ?? 'WS-C2960+24TC-L';
+  // Façade construite (ou reconstruite) dès qu'on connaît la liste des ports
+  if (ports && unite.dataset.signature !== [...ports.keys()].join(',')) {
+    construirePorts(unite, [...ports.keys()], unite.actions);
+  }
+
+  unite.querySelector('[data-modele]').textContent = infos?.modele ?? '—';
 
   // LED SYST : clignote pendant qu'on dialogue en SSH, orange si la dernière requête a échoué
   const syst = unite.querySelector('[data-led="SYST"]');
@@ -163,11 +221,11 @@ export function mettreAJour(unite, etat) {
     const nom = bouton.dataset.port;
     const port = ports?.get(nom);
     allumer(bouton.querySelector('.led'), etatLed(port, modeLed));
-    bouton.classList.toggle('port--choisi', actif && nom === portChoisi);
+    bouton.classList.toggle('port--choisi', actif && selection.has(nom));
     bouton.classList.toggle('port--coupe', port?.statut === 'disabled');
     // Petite marque de couleur sous le numéro : le VLAN du port, même sans câble
     const vlan = port?.vlan;
-    bouton.style.setProperty('--vlan', vlan === 'trunk' ? '#e4e4dc' : couleurVlan(vlan).hex);
+    bouton.style.setProperty('--vlan', vlan === 'trunk' ? '#e4e4dc' : vlan ? couleurVlan(vlan).hex : 'transparent');
     bouton.classList.toggle('port--trunk', vlan === 'trunk');
     bouton.title = port
       ? `${nom}${port.description ? ` · ${port.description}` : ''}\n${vlan === 'trunk' ? 'trunk' : `VLAN ${vlan}`} · ${expliquerLed(port, modeLed)}`
@@ -175,6 +233,9 @@ export function mettreAJour(unite, etat) {
   }
 
   const texteEtat = unite.querySelector('[data-etat]');
+  // Pas encore de ports dessinés : on dit pourquoi
+  const attente = unite.querySelector('.facade__attente');
+  if (attente) attente.textContent = occupe ? 'lecture des ports…' : enErreur ? 'pas de réponse en SSH' : 'lecture des ports…';
   texteEtat.textContent = occupe ? ' · lecture en SSH…' : enErreur ? ` · ${enErreur}` : '';
 
   dessinerCordons(unite, ports);

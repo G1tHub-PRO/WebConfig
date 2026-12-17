@@ -1,19 +1,21 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="sombre">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WebConfig · baie 172.20.220</title>
+  <!-- Thème appliqué avant l'affichage (pas de flash) -->
+  <script src="js/theme-initial.js"></script>
   <link rel="stylesheet" href="css/baie.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <!--
     La page est la baie réseau vue de face :
-    - deux montants (rails) à gauche et à droite, numérotés en U ;
-    - en haut, un panneau d'obturation avec le titre et le bouton "write memory" ;
-    - puis un switch par unité (1U), avec un passe-câbles au-dessus et en dessous ;
-    - sous la baie : la fiche du switch ou du port choisi, et les VLAN (bobines de câble).
+    - deux montants (rails) à gauche et à droite ;
+    - en haut, un panneau d'obturation avec le titre et les boutons ;
+    - puis des blocs déplaçables (mode "Disposition") : la baie avec un switch
+      par unité (1U), la fiche du switch ou du port, les VLAN, le journal.
   -->
   <div class="baie">
     <div class="rail rail--gauche" aria-hidden="true"></div>
@@ -21,9 +23,11 @@
     <main class="interieur">
       <!-- Panneau d'obturation (en-tête) -->
       <header class="obturateur">
-        <div class="vis" aria-hidden="true"></div>
-        <h1 class="titre">WebConfig</h1>
-        <p class="sous-titre">baie 172.20.220.x</p>
+        <div class="obturateur__titre">
+          <div class="vis" aria-hidden="true"></div>
+          <h1 class="titre">WebConfig</h1>
+          <p class="sous-titre">baie 172.20.220.x</p>
+        </div>
         <div class="actions-globales">
           <!-- Recherche d'un port : la loupe se déplie en champ (raccourci : /) -->
           <div class="recherche" id="recherche">
@@ -34,23 +38,49 @@
             <span class="recherche__compte" id="recherche-compte" aria-live="polite"></span>
           </div>
           <p class="non-sauve" id="non-sauve" hidden>
-            <span id="non-sauve-nombre">0</span> modification(s) pas encore dans la startup-config
+            <span id="non-sauve-nombre">0</span> modif. pas encore dans la startup-config
           </p>
           <button type="button" class="bouton" id="bouton-relire">Relire les ports</button>
           <button type="button" class="bouton bouton--fort" id="bouton-sauver" title="Maintenir appuyé 1 seconde pour sauvegarder">write memory</button>
         </div>
-        <div class="vis" aria-hidden="true"></div>
+        <div class="reglages-page">
+          <!-- Thème : sombre / clair / système -->
+          <fieldset class="choix-theme" id="choix-theme">
+            <legend class="visuellement-cache">Thème</legend>
+            <label title="Thème sombre"><input type="radio" name="theme" value="sombre">Sombre</label>
+            <label title="Thème clair"><input type="radio" name="theme" value="clair">Clair</label>
+            <label title="Comme l'appareil"><input type="radio" name="theme" value="systeme">Système</label>
+          </fieldset>
+          <button type="button" class="bouton bouton--petit" id="bouton-disposition" aria-pressed="false">Disposition</button>
+          <button type="button" class="bouton bouton--petit bouton--rond" id="bouton-aide" title="Aide (F1)" aria-label="Aide : tuto pas à pas (F1)">?</button>
+          <div class="vis" aria-hidden="true"></div>
+        </div>
       </header>
 
-      <!-- Les switchs : remplis par facade.js -->
-      <section class="switchs" id="switchs" aria-label="Switchs de la baie"></section>
+      <!-- Bandeau du mode Disposition -->
+      <div class="disposition-aide" id="disposition-aide" hidden>
+        <p>Glisser un bloc par sa poignée <strong>⠿</strong> pour le déplacer (ou flèches du clavier), choisir sa largeur avec ⅓ ½ ⅔ Plein.</p>
+        <button type="button" class="bouton bouton--petit" id="disposition-defaut">Disposition par défaut</button>
+      </div>
 
-      <!-- Fiche : identité du switch, ou détail + réglages d'un port -->
-      <div class="plan-de-travail">
-        <section class="fiche" id="fiche" aria-live="polite"></section>
-        <section class="bobines" aria-labelledby="titre-bobines">
+      <div class="plan" id="plan">
+        <!-- Les switchs : remplis par facade.js -->
+        <section class="bloc bloc--baie" data-bloc="baie" data-titre="Baie" aria-label="Switchs de la baie">
+          <div class="switchs" id="switchs"></div>
+          <p class="switchs-vide" id="switchs-vide" hidden>Aucun switch dans la baie.</p>
+          <p class="baie-etat">
+            <button type="button" class="bouton bouton--petit" id="bouton-inaccessibles" hidden aria-pressed="false"></button>
+          </p>
+        </section>
+
+        <!-- Fiche : identité du switch, ou détail + réglages d'un ou plusieurs ports -->
+        <section class="bloc bloc--fiche" data-bloc="fiche" data-titre="Fiche">
+          <div class="fiche" id="fiche" aria-live="polite"></div>
+        </section>
+
+        <section class="bloc bloc--vlan" data-bloc="vlan" data-titre="VLAN" aria-labelledby="titre-bobines">
           <h2 class="titre-section" id="titre-bobines">VLAN</h2>
-          <p class="aide">Une couleur de câble par VLAN, comme dans la baie.</p>
+          <p class="aide">Une couleur de cordon par VLAN. Cliquer une bobine pour changer sa couleur.</p>
           <ul class="liste-bobines" id="liste-bobines"></ul>
           <form class="nouvelle-bobine" id="form-vlan" autocomplete="off">
             <h3>Nouveau VLAN</h3>
@@ -64,12 +94,12 @@
             <button type="submit" class="bouton bouton--fort">Créer</button>
           </form>
         </section>
-      </div>
 
-      <!-- Journal façon syslog IOS -->
-      <section class="journal" aria-label="Journal">
-        <ol id="journal"></ol>
-      </section>
+        <!-- Journal façon syslog IOS -->
+        <section class="bloc bloc--journal journal" data-bloc="journal" data-titre="Journal" aria-label="Journal">
+          <ol id="journal"></ol>
+        </section>
+      </div>
     </main>
 
     <div class="rail rail--droite" aria-hidden="true"></div>
@@ -81,7 +111,38 @@
       <h2 id="console-titre">show running-config</h2>
       <button type="button" class="bouton" id="console-fermer">Fermer</button>
     </header>
-    <pre id="console-texte"></pre>
+    <nav class="onglets" role="tablist" id="console-onglets" aria-label="Onglets de la console"></nav>
+    <div class="console__panneau" id="console-panneau"></div>
+  </dialog>
+
+  <!-- Ajouter un switch : l'API vérifie la connexion SSH avant de l'enregistrer -->
+  <dialog class="ajout" id="ajout" aria-labelledby="ajout-titre">
+    <form method="dialog" class="ajout__form" id="form-ajout">
+      <h2 id="ajout-titre">Ajouter un switch</h2>
+      <nav class="onglets onglets--clairs" role="tablist" aria-label="Protocole">
+        <button type="button" role="tab" class="onglet" aria-selected="true" data-protocole="ssh">SSH</button>
+        <button type="button" role="tab" class="onglet" aria-selected="false" data-protocole="telnet">Telnet</button>
+      </nav>
+      <div class="ajout__ssh" id="ajout-ssh">
+        <div class="ajout__grille">
+          <label>Nom <input name="nom" required maxlength="32" pattern="[A-Za-z0-9_\-]{1,32}" placeholder="SW3" autocomplete="off"></label>
+          <label>Adresse IP <input name="ip" required pattern="\d{1,3}(\.\d{1,3}){3}" placeholder="172.20.220.13" autocomplete="off" inputmode="decimal"></label>
+          <label>Utilisateur SSH <input name="utilisateur" required maxlength="64" pattern="[A-Za-z0-9._\-]{1,64}" autocomplete="off" placeholder="api-admin"></label>
+          <label>Mot de passe SSH <input name="motDePasse" type="password" required maxlength="128" autocomplete="new-password"></label>
+          <label class="ajout__large">Description (facultatif) <input name="description" maxlength="80" pattern="[A-Za-z0-9 _.,:\(\)\/\-]*" placeholder="Salle 12, baie B"></label>
+        </div>
+        <p class="ajout__note">Le mot de passe est gardé sur le serveur API seulement (fichier lisible par le seul service), jamais dans la page ni dans le dépôt.</p>
+      </div>
+      <div class="ajout__telnet" id="ajout-telnet" hidden>
+        <p class="en-construction"><span>En construction</span></p>
+        <p class="ajout__note">Telnet envoie le mot de passe en clair sur le réseau. Il sera proposé plus tard pour les switchs sans SSH ; en attendant, activer SSH sur le switch (voir config/switch-cisco-2960-plus.txt).</p>
+      </div>
+      <p class="form-message" id="ajout-message" role="status"></p>
+      <div class="ajout__boutons">
+        <button type="button" class="bouton" id="ajout-annuler">Annuler</button>
+        <button type="submit" class="bouton bouton--fort" id="ajout-valider" value="ok">Tester et ajouter</button>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>

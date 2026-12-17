@@ -38,4 +38,13 @@ export const api = {
   creerVlan: (sw, id, nom) => appeler('POST', `/switchs/${enc(sw)}/vlans`, { id, nom }),
   configurerPort: (sw, reglages) => appeler('PATCH', `/switchs/${enc(sw)}/interfaces`, reglages),
   sauvegarder: (sw) => appeler('POST', `/switchs/${enc(sw)}/sauvegarder`),
+  // v2
+  protections: () => appeler('GET', '/protections'),
+  ajouterSwitch: (corps) => appeler('POST', '/switchs', corps),
+  retirerSwitch: (sw) => appeler('DELETE', `/switchs/${enc(sw)}`),
+  supprimerVlan: (sw, id) => appeler('DELETE', `/switchs/${enc(sw)}/vlans/${enc(id)}`),
+  commandes: (sw, commandes) => appeler('POST', `/switchs/${enc(sw)}/commandes`, { commandes }),
+  apercuConfig: (sw, ancienne, nouvelle) => appeler('POST', `/switchs/${enc(sw)}/config/apercu`, { ancienne, nouvelle }),
+  envoyerConfig: (sw, ancienne, nouvelle) => appeler('POST', `/switchs/${enc(sw)}/config`, { ancienne, nouvelle }),
+  systeme: (sw, reglages) => appeler('PATCH', `/switchs/${enc(sw)}/systeme`, reglages),
 };

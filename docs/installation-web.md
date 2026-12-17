@@ -80,6 +80,13 @@ systemctl status webconfig-web       # doit être "active (running)"
 
 Voir le journal en direct : `journalctl -u webconfig-web -f` (`Ctrl+C` pour sortir).
 
+Le service écrit dans deux dossiers, créés tout seuls et ignorés par git :
+
+- `web/data/preferences.json` : les couleurs de VLAN choisies dans la page ;
+- `api/data/switchs-ajoutes.json` : les switchs ajoutés depuis la page, **avec leur mot de passe SSH** (droits `600`).
+
+Les deux services doivent donc tourner avec un compte qui peut écrire dans `WebConfig/` (c'est le cas avec `User=$USER` ci-dessus). Ne jamais copier ces dossiers dans `/var/www/html`.
+
 ## 4. Brancher Apache
 
 Activer les modules de proxy :
@@ -165,4 +172,7 @@ Les clients ouvrent `http://172.20.220.10:8080/`. Plus simple, mais sans la poss
 | `401` dans le journal de la page | une clé est remplie dans `api/.env` mais pas (ou pas la même) dans `web/.env` |
 | LED SYST orange + message SSH | l'API ne joint pas le switch : voir le [dépannage de l'API](../api/README.md#dépannage) |
 | Option B : la page s'affiche sans style | l'adresse a été ouverte sans `/` final ; la ligne `RedirectMatch` corrige ça |
+| « Ajouter un switch » répond `502 … authentification SSH refusée` | mauvais utilisateur / mot de passe, ou le compte n'a pas le privilège 15 sur le switch |
+| Un switch a disparu de la baie | il ne répond pas en SSH : le bouton orange « N switchs inaccessibles » sous la baie le montre avec l'erreur |
+| « Ligne N refusée » dans l'onglet Commandes | la commande est dans la liste bloquée de l'API (voir [`api/README.md`](../api/README.md#sécurité)) |
 | Une description est coupée dans la fiche du port | normal : `show interfaces status` n'affiche que le début de la description. La running-config (port CONSOLE) la montre en entier. |

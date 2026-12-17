@@ -20,6 +20,9 @@ export class FauxSwitch {
     this.interfaceCourante = null;
     this.vlanCourant = null;
     this.journal = []; // toutes les commandes reçues (utile dans les tests)
+    this.passerelle = '172.20.1.1';
+    this.masque = '255.255.0.0';
+    this.banniere = null;
   }
 
   prompt() {
@@ -46,7 +49,14 @@ export class FauxSwitch {
   }
 
   modeExec(cmd) {
+    // Quelques abréviations courantes tapées dans la console
+    const abreviations = { 'sh run': 'show running-config', 'sh ver': 'show version', 'sh vlan br': 'show vlan brief', 'sh ip int br': 'show ip interface brief', 'sh int status': 'show interfaces status', 'conf t': 'configure terminal' };
+    cmd = abreviations[cmd] ?? cmd;
     if (cmd === 'terminal length 0') return '';
+    const ping = /^ping (\d+\.\d+\.\d+\.\d+)$/.exec(cmd);
+    if (ping) {
+      return `Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to ${ping[1]}, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 1/1/4 ms`;
+    }
     if (cmd === 'configure terminal') {
       this.mode = 'config';
       return 'Enter configuration commands, one per line.  End with CNTL/Z.';
@@ -70,7 +80,33 @@ export class FauxSwitch {
   }
 
   modeConfig(cmd) {
-    let m = /^vlan (\d+)$/.exec(cmd);
+    let m;
+    if ((m = /^no vlan (\d+)$/.exec(cmd))) {
+      this.vlans.delete(Number(m[1]));
+      return '';
+    }
+    if ((m = /^hostname ([A-Za-z][A-Za-z0-9-]*)$/.exec(cmd))) {
+      this.nom = m[1];
+      return '';
+    }
+    if ((m = /^ip default-gateway (\S+)$/.exec(cmd))) {
+      this.passerelle = m[1];
+      return '';
+    }
+    if ((m = /^banner motd #([^#]*)#$/.exec(cmd))) {
+      this.banniere = m[1];
+      return '';
+    }
+    if (cmd === 'no banner motd') {
+      this.banniere = null;
+      return '';
+    }
+    if (/^interface Vlan\d+$/i.test(cmd)) {
+      this.interfaceCourante = cmd.split(' ')[1];
+      this.mode = 'config-if';
+      return '';
+    }
+    m = /^vlan (\d+)$/.exec(cmd);
     if (m) {
       const id = Number(m[1]);
       if (!this.vlans.has(id)) this.vlans.set(id, `VLAN${String(id).padStart(4, '0')}`);
@@ -97,6 +133,13 @@ export class FauxSwitch {
   }
 
   modeInterface(cmd) {
+    if (/^vlan/i.test(this.interfaceCourante)) {
+      const ip = /^ip address (\S+) (\S+)$/.exec(cmd);
+      if (!ip) return undefined;
+      this.ip = ip[1];
+      this.masque = ip[2];
+      return '';
+    }
     const court = this.interfaceCourante.replace('FastEthernet', 'Fa').replace('GigabitEthernet', 'Gi');
     const etat = this.ports.get(court) ?? {};
     this.ports.set(court, etat);
@@ -161,7 +204,9 @@ export class FauxSwitch {
       if (this.ports.get(court)?.shutdown) lignes.push(' shutdown');
       lignes.push('!');
     }
-    lignes.push('interface Vlan99', ` ip address ${this.ip} 255.255.0.0`, '!', 'ip default-gateway 172.20.1.1', 'end');
+    lignes.push('interface Vlan99', ` ip address ${this.ip} ${this.masque}`, '!', `ip default-gateway ${this.passerelle}`, '!');
+    if (this.banniere !== null) lignes.push(`banner motd ^C${this.banniere}^C`);
+    lignes.push('end');
     return lignes.join('\n');
   }
 }

@@ -12,16 +12,21 @@
 import express from 'express';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { enregistrerCouleurs, lirePreferences, verifierCouleurs } from './preferences.js';
 
 const DOSSIER_PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
 // Routes de l'API que le navigateur a le droit d'appeler : [méthode, regex du chemin]
 const ROUTES_AUTORISEES = [
   ['GET', /^\/sante$/],
+  ['GET', /^\/protections$/],
   ['GET', /^\/switchs$/],
+  ['POST', /^\/switchs$/],
+  ['DELETE', /^\/switchs\/[\w-]+$/],
   ['GET', /^\/switchs\/[\w-]+\/(infos|config|ports)$/],
-  ['POST', /^\/switchs\/[\w-]+\/(vlans|sauvegarder)$/],
-  ['PATCH', /^\/switchs\/[\w-]+\/interfaces$/],
+  ['POST', /^\/switchs\/[\w-]+\/(vlans|sauvegarder|commandes|config|config\/apercu)$/],
+  ['DELETE', /^\/switchs\/[\w-]+\/vlans\/\d{1,4}$/],
+  ['PATCH', /^\/switchs\/[\w-]+\/(interfaces|systeme)$/],
 ];
 
 /**
@@ -55,7 +60,8 @@ export function creerApp(config, faireFetch = fetch) {
   });
 
   // ---- Relais vers le serveur API ----
-  app.use('/api', express.json({ limit: '10kb' }), async (req, res) => {
+  app.use('/api', express.json({ limit: '200kb' }), // 200 ko : une running-config complète
+   async (req, res) => {
     const autorisee = ROUTES_AUTORISEES.some(([methode, regex]) => methode === req.method && regex.test(req.path));
     if (!autorisee) {
       return res.status(404).json({ erreur: `Route inconnue : ${req.method} /api${req.path}` });
@@ -90,6 +96,26 @@ export function creerApp(config, faireFetch = fetch) {
           ? "Le serveur API n'a pas répondu à temps"
           : `Serveur API injoignable (${config.apiUrl}) : est-il démarré ?`,
       });
+    }
+  });
+
+  // ---- Préférences partagées (couleurs des VLAN) ----
+  app.get('/preferences/couleurs-vlan', async (req, res) => {
+    try {
+      res.json((await lirePreferences(config.fichierPreferences)).couleursVlan);
+    } catch (err) {
+      console.error(`Lecture des préférences impossible : ${err.message}`);
+      res.status(500).json({ erreur: 'Préférences illisibles sur le serveur web' });
+    }
+  });
+  app.put('/preferences/couleurs-vlan', express.json({ limit: '4kb' }), async (req, res) => {
+    const erreur = verifierCouleurs(req.body);
+    if (erreur) return res.status(400).json({ erreur });
+    try {
+      res.json(await enregistrerCouleurs(config.fichierPreferences, req.body));
+    } catch (err) {
+      console.error(`Écriture des préférences impossible : ${err.message}`);
+      res.status(500).json({ erreur: "Impossible d'enregistrer la couleur sur le serveur web" });
     }
   });
 

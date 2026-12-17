@@ -52,3 +52,10 @@ export class ErreurDelai extends ErreurApi {
     super(message, 504);
   }
 }
+
+/** La configuration a changé entre la lecture et l'envoi (409). */
+export class ErreurConflit extends ErreurApi {
+  constructor(message) {
+    super(message, 409);
+  }
+}

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normaliserInterface, verifierNomSwitch } from './validation.js';
+import { chargerSwitchsAjoutes } from './switchs-ajoutes.js';
 
 // Dossier api/ (parent de src/)
 const DOSSIER_API = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,6 +55,16 @@ export function lireConfig(env = process.env) {
   }
 
   const fichierSwitchs = resolve(DOSSIER_API, env.FICHIER_SWITCHS ?? 'config/switchs.json');
+  // Switchs ajoutés depuis l'interface web (fichier hors dépôt, droits 600)
+  const fichierSwitchsAjoutes = resolve(DOSSIER_API, env.FICHIER_SWITCHS_AJOUTES ?? 'data/switchs-ajoutes.json');
+  const switchs = chargerSwitchs(fichierSwitchs);
+  for (const sw of chargerSwitchsAjoutes(fichierSwitchsAjoutes)) {
+    if (switchs.some((s) => s.nom.toLowerCase() === sw.nom.toLowerCase())) {
+      console.warn(`Switch ajouté ${sw.nom} ignoré : ce nom existe déjà dans ${fichierSwitchs}`);
+      continue;
+    }
+    switchs.push(sw);
+  }
 
   return {
     hote: env.HOTE_ECOUTE ?? '0.0.0.0',
@@ -73,6 +84,9 @@ export function lireConfig(env = process.env) {
       (i) => normaliserInterface(i).court,
     ),
     vlanProteges: liste(env.VLAN_PROTEGES ?? '1,99').map(Number),
-    switchs: chargerSwitchs(fichierSwitchs),
+    // VLAN dont l'interface porte l'IP de gestion du switch (onglet Réglages)
+    vlanGestion: Number(env.VLAN_GESTION ?? 99),
+    switchs,
+    fichierSwitchsAjoutes,
   };
 }

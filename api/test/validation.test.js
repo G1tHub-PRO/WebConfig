@@ -10,8 +10,14 @@ test('normaliserInterface accepte les écritures courantes', () => {
   assert.deepEqual(normaliserInterface('Gi0/2'), { court: 'Gi0/2', complet: 'GigabitEthernet0/2' });
 });
 
+test('normaliserInterface accepte tous les modèles (48 ports, empilables)', () => {
+  assert.deepEqual(normaliserInterface('Fa0/48'), { court: 'Fa0/48', complet: 'FastEthernet0/48' });
+  assert.deepEqual(normaliserInterface('gi1/0/3'), { court: 'Gi1/0/3', complet: 'GigabitEthernet1/0/3' });
+  assert.deepEqual(normaliserInterface('Te1/1/1'), { court: 'Te1/1/1', complet: 'TenGigabitEthernet1/1/1' });
+});
+
 test('normaliserInterface refuse les ports inexistants ou piégés', () => {
-  for (const mauvais of ['Fa0/25', 'Fa0/0', 'Gi0/3', 'Fa1/1', 'Vlan99', 'Fa0/1\nreload', 'Fa0/1 ; reload', 42, null]) {
+  for (const mauvais of ['Fa0/0', 'Fa0/53', 'Et0/1', 'Vlan99', 'Fa0/1\nreload', 'Fa0/1 ; reload', 'Gi1/0/1/1', 42, null]) {
     assert.throws(() => normaliserInterface(mauvais), ErreurValidation, String(mauvais));
   }
 });

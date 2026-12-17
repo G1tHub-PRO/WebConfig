@@ -81,7 +81,7 @@ export function ficheSwitch(sw, infos, ports, enLecture = false) {
 /**
  * @param {object} p        le port (élément de GET /ports)
  * @param {Array} vlans     VLAN du switch (infos.vlans)
- * @param {object} actions  { fermer, appliquer(reglages) }
+ * @param {object} actions  { fermer, appliquer(noms, reglages, progression), succesRecent }
  */
 export function fichePort(p, vlans, actions) {
   const trunk = p.vlan === 'trunk';
@@ -134,7 +134,7 @@ export function fichePort(p, vlans, actions) {
     ),
   );
 
-  return el('div', { class: 'fiche-port' }, entete, compteurs, formulairePort(p, vlans, actions));
+  return el('div', { class: 'fiche-port' }, entete, compteurs, formulairePort([p], vlans, actions));
 }
 
 /** Débit en gros, avec l'utilisation en % et la charge IOS (x/255). */
@@ -170,8 +170,16 @@ function apercuCommandes(nomPort, r) {
   return c.join('\n');
 }
 
-function formulairePort(p, vlans, actions) {
-  const trunk = p.vlan === 'trunk';
+/**
+ * Formulaire de réglage d'un ou de plusieurs ports.
+ * Avec plusieurs ports, chaque champ a une valeur "ne pas changer" : seuls
+ * les champs touchés sont envoyés, à chaque port l'un après l'autre.
+ * @param {object[]} ports  un ou plusieurs éléments de GET /ports
+ */
+function formulairePort(ports, vlans, actions) {
+  const seul = ports.length === 1;
+  const p = ports[0];
+  const trunk = seul && p.vlan === 'trunk';
   // VLAN 1002-1005 réservés par Cisco : on ne les propose pas
   const vlansTries = (vlans ?? []).filter((v) => v.id < 1002).sort((a, b) => a.id - b.id);
 
@@ -179,13 +187,13 @@ function formulairePort(p, vlans, actions) {
   const choixVlan = el(
     'fieldset',
     { class: 'choix-cordons', 'data-pour': 'access' },
-    el('legend', null, "VLAN d'accès"),
+    el('legend', null, seul ? "VLAN d'accès" : "VLAN d'accès (aucun choisi = ne pas changer)"),
     vlansTries.map((v) => {
       const { hex } = couleurVlan(v.id);
       return el(
         'label',
         { class: 'choix-cordon', style: { '--cordon': hex, '--sur-cordon': texteSur(hex) } },
-        el('input', { type: 'radio', name: 'vlan', value: v.id, checked: String(v.id) === p.vlan }),
+        el('input', { type: 'radio', name: 'vlan', value: v.id, checked: seul && String(v.id) === p.vlan }),
         el('span', { class: 'choix-cordon__id' }, v.id),
         el('span', { class: 'choix-cordon__nom' }, v.nom),
       );
@@ -221,68 +229,100 @@ function formulairePort(p, vlans, actions) {
   const bouton = el('button', { type: 'submit', class: 'bouton bouton--fort bouton--morphe' }, 'Appliquer');
   const message = el('p', { class: 'form-message', role: 'status' });
 
+  // Mode : pour plusieurs ports, une 3e position "inchangé" (par défaut)
+  const optionsMode = seul ? ['access', 'trunk'] : ['inchangé', 'access', 'trunk'];
+  const modeInitial = seul ? (trunk ? 'trunk' : 'access') : 'inchangé';
+  const champMode = el(
+    'fieldset',
+    { class: 'interrupteur-mode' },
+    el('legend', null, 'Mode'),
+    // Sélecteur à curseur : le curseur glisse sous l'option choisie (CSS)
+    el(
+      'div',
+      { class: 'segmente', style: { '--options': optionsMode.length } },
+      optionsMode.map((m) =>
+        el('label', null, el('input', { type: 'radio', name: 'mode', value: m, checked: m === modeInitial }), m),
+      ),
+    ),
+  );
+
+  // Activer / couper : interrupteur pour un port, trois choix pour plusieurs
+  const champActif = seul
+    ? el(
+        'label',
+        { class: 'interrupteur' },
+        el('input', { type: 'checkbox', role: 'switch', name: 'active', checked: p.statut !== 'disabled' }),
+        el('span', { class: 'interrupteur__piste', 'aria-hidden': 'true' }),
+        texteActif,
+      )
+    : el(
+        'fieldset',
+        { class: 'interrupteur-mode' },
+        el('legend', null, 'Activation'),
+        el(
+          'div',
+          { class: 'segmente', style: { '--options': 3 } },
+          [
+            ['', 'inchangé'],
+            ['on', 'no shutdown'],
+            ['off', 'shutdown'],
+          ].map(([valeur, texte]) =>
+            el('label', null, el('input', { type: 'radio', name: 'active', value: valeur, checked: valeur === '' }), texte),
+          ),
+        ),
+      );
+
   const form = el(
     'form',
     { class: 'form-port', autocomplete: 'off' },
-    el('h3', { class: 'titre-section' }, 'Régler le port'),
-    el(
-      'fieldset',
-      { class: 'interrupteur-mode' },
-      el('legend', null, 'Mode'),
-      // Sélecteur à curseur : le curseur glisse sous l'option choisie (CSS)
-      el(
-        'div',
-        { class: 'segmente' },
-        el('label', null, el('input', { type: 'radio', name: 'mode', value: 'access', checked: !trunk }), 'access'),
-        el('label', null, el('input', { type: 'radio', name: 'mode', value: 'trunk', checked: trunk }), 'trunk'),
-      ),
-    ),
+    el('h3', { class: 'titre-section' }, seul ? 'Régler le port' : `Régler les ${ports.length} ports`),
+    champMode,
     choixVlan,
     choixTrunk,
     el(
       'label',
       { class: 'champ champ--ruban' },
-      'Description (étiquette)',
+      seul ? 'Description (étiquette)' : 'Description (vide = ne pas changer)',
       el('input', {
         name: 'description',
         type: 'text',
         maxlength: 80,
-        value: p.description ?? '',
+        value: seul ? (p.description ?? '') : '',
         pattern: '[A-Za-z0-9 _.,:\\(\\)\\/\\-]*',
         title: 'Sans accent : lettres, chiffres, espace et _ . , : ( ) / -',
         placeholder: 'ex. PC salle 12',
       }),
     ),
-    // Interrupteur : le bouton s'étire quand on appuie (CSS)
-    el(
-      'label',
-      { class: 'interrupteur' },
-      el('input', { type: 'checkbox', role: 'switch', name: 'active', checked: p.statut !== 'disabled' }),
-      el('span', { class: 'interrupteur__piste', 'aria-hidden': 'true' }),
-      texteActif,
-    ),
-    el('p', { class: 'apercu__titre' }, 'Ce qui sera tapé sur le switch :'),
+    champActif,
+    el('p', { class: 'apercu__titre' }, seul ? 'Ce qui sera tapé sur le switch :' : `Ce qui sera tapé, pour chacun des ${ports.length} ports :`),
     apercu,
     el('div', { class: 'form-port__boutons' }, bouton),
     message,
   );
 
-  /** Lit le formulaire et ne garde que ce qui change. */
+  /** Lit le formulaire et ne garde que ce qui change (sans le nom du port). */
   function lire() {
     const donnees = new FormData(form);
-    const r = { interface: p.port, mode: donnees.get('mode') };
-    if (r.mode === 'access') {
+    const r = {};
+    const mode = donnees.get('mode');
+    if (mode === 'access') {
+      r.mode = 'access';
       const vlan = donnees.get('vlan');
       if (vlan) r.vlan = Number(vlan);
-    } else {
+    } else if (mode === 'trunk') {
+      r.mode = 'trunk';
       const autorises = donnees.getAll('vlansAutorises').map(Number);
       if (autorises.length) r.vlansAutorises = autorises;
       if (donnees.get('vlanNatif')) r.vlanNatif = Number(donnees.get('vlanNatif'));
     }
     const description = donnees.get('description').trim();
-    if (description !== (p.description ?? '')) r.description = description;
-    const active = donnees.get('active') === 'on';
-    if (active !== (p.statut !== 'disabled')) r.active = active;
+    if (seul ? description !== (p.description ?? '') : description !== '') r.description = description;
+    if (seul) {
+      const active = donnees.get('active') === 'on';
+      if (active !== (p.statut !== 'disabled')) r.active = active;
+    } else if (donnees.get('active')) {
+      r.active = donnees.get('active') === 'on';
+    }
     return r;
   }
 
@@ -296,13 +336,16 @@ function formulairePort(p, vlans, actions) {
     choixTrunk.hidden = mode !== 'trunk';
     texteActif.textContent = donnees.get('active') === 'on' ? 'Port activé (no shutdown)' : 'Port coupé (shutdown)';
     apercu.textContent = apercuCommandes(p.port, lire());
-    if (!bouton.dataset.etat) bouton.textContent = coupeLePort() ? 'Maintenir pour couper le port' : 'Appliquer';
+    if (!bouton.dataset.etat) {
+      const quoi = seul ? 'le port' : `les ${ports.length} ports`;
+      bouton.textContent = coupeLePort() ? `Maintenir pour couper ${quoi}` : seul ? 'Appliquer' : `Appliquer aux ${ports.length} ports`;
+    }
   }
 
   /** Le bouton change de forme : Appliquer -> Envoi au switch -> Appliqué. */
-  function etatBouton(etat) {
+  function etatBouton(etat, texte) {
     bouton.dataset.etat = etat;
-    if (etat === 'envoi') bouton.textContent = 'Envoi au switch';
+    if (etat === 'envoi') bouton.textContent = texte ?? 'Envoi au switch';
     if (etat === 'ok') bouton.textContent = '✓ Appliqué';
     if (etat === '') {
       delete bouton.dataset.etat;
@@ -316,6 +359,12 @@ function formulairePort(p, vlans, actions) {
   form.addEventListener('change', rafraichir);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const reglages = lire();
+    if (Object.keys(reglages).length === 0) {
+      message.className = 'form-message';
+      message.textContent = 'Rien à changer.';
+      return;
+    }
     bouton.disabled = true;
     message.className = 'form-message';
     message.textContent = '';
@@ -323,7 +372,11 @@ function formulairePort(p, vlans, actions) {
     try {
       // En cas de succès, la fiche est redessinée avec les nouvelles valeurs
       // (et le bouton y apparaît en état "Appliqué", voir succesRecent)
-      await actions.appliquer(lire());
+      await actions.appliquer(
+        ports.map((port) => port.port),
+        reglages,
+        (fait, total) => etatBouton('envoi', `Envoi ${fait + 1} / ${total}`),
+      );
     } catch (err) {
       message.className = 'form-message form-message--erreur';
       message.textContent = err.message;
@@ -338,4 +391,55 @@ function formulairePort(p, vlans, actions) {
     setTimeout(() => etatBouton(''), 1800);
   }
   return form;
+}
+
+// ------------------------------------------------------------------------
+// Plusieurs ports choisis (Ctrl + clic)
+// ------------------------------------------------------------------------
+
+/**
+ * @param {object[]} ports  les ports sélectionnés
+ * @param {Array} vlans
+ * @param {object} actions  { fermer, appliquer(noms, reglages, progression) }
+ */
+export function fichePlusieurs(ports, vlans, actions) {
+  return el(
+    'div',
+    { class: 'fiche-port' },
+    el(
+      'div',
+      { class: 'fiche-port__entete' },
+      el('p', { class: 'fiche__surtitre' }, 'sélection · Ctrl + clic pour ajouter ou retirer un port'),
+      el('h2', { class: 'fiche__geant' }, `${ports.length} ports`),
+      el('button', { type: 'button', class: 'bouton bouton--discret', onclick: actions.fermer }, '← tout désélectionner'),
+    ),
+    // Petit tableau : un port par ligne
+    el(
+      'table',
+      { class: 'tableau-ports' },
+      el('thead', null, el('tr', null, ['Port', 'État', 'VLAN', 'Description', 'Entrant', 'Sortant'].map((t) => el('th', null, t)))),
+      el(
+        'tbody',
+        null,
+        ports.map((p) =>
+          el(
+            'tr',
+            null,
+            el('td', null, p.port),
+            el('td', null, p.statut),
+            el(
+              'td',
+              null,
+              el('span', { class: 'pastille', style: { '--cordon': p.vlan === 'trunk' ? '#e4e4dc' : couleurVlan(p.vlan).hex } }),
+              p.vlan,
+            ),
+            el('td', { class: 'tableau-ports__description' }, p.description || '—'),
+            el('td', null, debit(p.debitEntreeBps)),
+            el('td', null, debit(p.debitSortieBps)),
+          ),
+        ),
+      ),
+    ),
+    formulairePort(ports, vlans, actions),
+  );
 }

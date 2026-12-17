@@ -5,3 +5,9 @@ node_modules/
 
 # Identifiants : ne JAMAIS commiter le vrai .env
 .env
+
+# Préférences enregistrées par le serveur web
+web/data/
+
+# Switchs ajoutés depuis le web (identifiants SSH) : jamais dans git
+api/data/

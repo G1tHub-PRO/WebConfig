@@ -8,9 +8,10 @@
 
 import { ErreurValidation } from './erreurs.js';
 
-// Modèle du projet : 2960 Plus 24 ports (Fa0/1 à Fa0/24) + 2 Gigabit (Gi0/1, Gi0/2)
-export const NB_PORTS_FASTETHERNET = 24;
-export const NB_PORTS_GIGABIT = 2;
+// Le nombre de ports n'est plus fixe : 8, 24 ou 48 ports, modèles empilables
+// (Gi1/0/1)... On vérifie seulement la FORME du nom ; si le port n'existe pas
+// sur ce modèle, le switch répond "% Invalid input" et l'API le signale.
+const PORT_MAX = 52;
 
 // VLAN normaux d'un 2960 (1002 à 1005 sont réservés, 1006+ = étendus, non gérés ici)
 const VLAN_MIN = 2;
@@ -58,29 +59,35 @@ export function verifierNomSwitch(nom) {
   return nom;
 }
 
+// Familles de ports : préfixe court -> nom complet IOS
+const FAMILLES = [
+  ['Fa', 'FastEthernet', /^(fa|fastethernet)$/i],
+  ['Gi', 'GigabitEthernet', /^(gi|gigabitethernet)$/i],
+  ['Te', 'TenGigabitEthernet', /^(te|tengigabitethernet)$/i],
+];
+
 /**
- * Transforme "fa0/5", "Fa0/5", "FastEthernet0/5", "gi0/1"... en
+ * Transforme "fa0/5", "FastEthernet0/5", "gi1/0/3"... en
  * { court: "Fa0/5", complet: "FastEthernet0/5" }.
- * Refuse tout port qui n'existe pas sur le 2960 Plus 24 ports.
+ * Seuls des chiffres et des "/" suivent le type : aucune commande ne peut s'y glisser.
  */
 export function normaliserInterface(valeur) {
   const m =
     typeof valeur === 'string' &&
-    /^(fa|fastethernet|gi|gigabitethernet)\s*0\/(\d{1,2})$/i.exec(valeur.trim());
-  if (!m) {
+    /^([a-z]+)\s*(\d)\/(\d{1,2})(?:\/(\d{1,2}))?$/i.exec(valeur.trim());
+  const famille = m && FAMILLES.find(([, , regex]) => regex.test(m[1]));
+  if (!famille) {
     throw new ErreurValidation(
-      `Interface invalide : ${JSON.stringify(valeur)} (attendu Fa0/1 à Fa0/${NB_PORTS_FASTETHERNET} ou Gi0/1 à Gi0/${NB_PORTS_GIGABIT})`,
+      `Interface invalide : ${JSON.stringify(valeur)} (attendu par exemple Fa0/5, Gi0/1 ou Gi1/0/3)`,
     );
   }
-  const gigabit = m[1].toLowerCase().startsWith('gi');
-  const numero = Number(m[2]);
-  const max = gigabit ? NB_PORTS_GIGABIT : NB_PORTS_FASTETHERNET;
-  if (numero < 1 || numero > max) {
-    throw new ErreurValidation(`Le port ${valeur} n'existe pas sur un 2960 Plus 24 ports`);
+  const numeros = m.slice(2).filter((x) => x !== undefined).map(Number);
+  const port = numeros.at(-1);
+  if (port < 1 || port > PORT_MAX) {
+    throw new ErreurValidation(`Numéro de port invalide : ${valeur}`);
   }
-  return gigabit
-    ? { court: `Gi0/${numero}`, complet: `GigabitEthernet0/${numero}` }
-    : { court: `Fa0/${numero}`, complet: `FastEthernet0/${numero}` };
+  const suite = numeros.join('/');
+  return { court: `${famille[0]}${suite}`, complet: `${famille[1]}${suite}` };
 }
 
 /**
@@ -173,5 +180,97 @@ export function validerConfigInterface(corps) {
   if (Object.keys(resultat).length === 1) {
     throw new ErreurValidation('Aucun réglage à appliquer : préciser au moins un champ en plus de "interface"');
   }
+  return resultat;
+}
+
+// =====================================================================
+//  v2 : ajout de switch, suppression de VLAN, réglages du switch
+// =====================================================================
+
+/** Vérifie une adresse IPv4 (4 nombres de 0 à 255). */
+export function verifierIp(valeur, champ) {
+  const m = typeof valeur === 'string' && /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(valeur.trim());
+  if (!m || m.slice(1).some((o) => Number(o) > 255 || (o.length > 1 && o.startsWith('0')))) {
+    throw new ErreurValidation(`"${champ}" doit être une adresse IPv4, par exemple 172.20.220.13`);
+  }
+  return valeur.trim();
+}
+
+/** Masque de sous-réseau : des 1 puis des 0 (255.255.0.0 oui, 255.0.255.0 non). */
+function verifierMasque(valeur) {
+  const ip = verifierIp(valeur, 'masque');
+  const bits = ip.split('.').map((o) => Number(o).toString(2).padStart(8, '0')).join('');
+  if (!/^1+0*$/.test(bits)) throw new ErreurValidation(`Masque invalide : ${ip}`);
+  return ip;
+}
+
+/**
+ * Corps attendu pour ajouter un switch depuis l'interface web :
+ *   { "nom": "SW3", "ip": "172.20.220.13", "utilisateur": "api-admin",
+ *     "motDePasse": "...", "description": "Salle 12" }
+ */
+export function validerAjoutSwitch(corps) {
+  verifierObjet(corps);
+  refuserChampsInconnus(corps, ['nom', 'ip', 'utilisateur', 'motDePasse', 'description']);
+  const nom = verifierNomSwitch(corps.nom);
+  const ip = verifierIp(corps.ip, 'ip');
+  if (typeof corps.utilisateur !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(corps.utilisateur)) {
+    throw new ErreurValidation('"utilisateur" : 1 à 64 caractères, lettres, chiffres, . _ -');
+  }
+  // Le mot de passe n'est jamais recopié dans une commande : on refuse seulement
+  // les caractères invisibles et les longueurs absurdes.
+  if (typeof corps.motDePasse !== 'string' || corps.motDePasse.length < 1 || corps.motDePasse.length > 128
+    || /[\x00-\x1f\x7f]/.test(corps.motDePasse)) {
+    throw new ErreurValidation('"motDePasse" : 1 à 128 caractères, sans caractère de contrôle');
+  }
+  const description = corps.description ?? '';
+  if (typeof description !== 'string' || !REGEX_DESCRIPTION.test(description)) {
+    throw new ErreurValidation('"description" : 80 caractères max, lettres sans accent, chiffres, espace et _ . , : ( ) / -');
+  }
+  return { nom, ip, utilisateur: corps.utilisateur, motDePasse: corps.motDePasse, description: description.trim() };
+}
+
+/** Numéro de VLAN dans l'URL de suppression (2 à 1001, hors réservés 1002-1005). */
+export function validerIdVlan(valeur) {
+  const id = /^\d{1,4}$/.test(String(valeur)) ? Number(valeur) : NaN;
+  if (id >= 1002 && id <= 1005) {
+    throw new ErreurValidation(`Les VLAN 1002 à 1005 sont réservés par Cisco et ne peuvent pas être supprimés`);
+  }
+  return entier(id, VLAN_MIN, VLAN_MAX, 'id');
+}
+
+// Bannière : une seule ligne, sans le délimiteur "#" utilisé pour l'envoyer
+const REGEX_BANNIERE = /^[A-Za-z0-9 _.,:;!'()/@=+*-]{0,200}$/;
+// Nom d'hôte IOS : commence par une lettre, lettres, chiffres et tirets
+const REGEX_HOSTNAME = /^[A-Za-z][A-Za-z0-9-]{0,62}$/;
+
+/**
+ * Corps attendu pour les réglages généraux du switch (tous facultatifs) :
+ *   { "hostname": "SW1", "gestion": { "ip": "172.20.220.11", "masque": "255.255.0.0" },
+ *     "passerelle": "172.20.1.1", "banniere": "Acces reserve" }
+ */
+export function validerSysteme(corps) {
+  verifierObjet(corps);
+  refuserChampsInconnus(corps, ['hostname', 'gestion', 'passerelle', 'banniere']);
+  const resultat = {};
+  if (corps.hostname !== undefined) {
+    if (typeof corps.hostname !== 'string' || !REGEX_HOSTNAME.test(corps.hostname)) {
+      throw new ErreurValidation('"hostname" : commence par une lettre, puis lettres, chiffres ou tirets (63 max)');
+    }
+    resultat.hostname = corps.hostname;
+  }
+  if (corps.gestion !== undefined) {
+    verifierObjet(corps.gestion);
+    refuserChampsInconnus(corps.gestion, ['ip', 'masque']);
+    resultat.gestion = { ip: verifierIp(corps.gestion.ip, 'gestion.ip'), masque: verifierMasque(corps.gestion.masque) };
+  }
+  if (corps.passerelle !== undefined) resultat.passerelle = verifierIp(corps.passerelle, 'passerelle');
+  if (corps.banniere !== undefined) {
+    if (typeof corps.banniere !== 'string' || !REGEX_BANNIERE.test(corps.banniere)) {
+      throw new ErreurValidation('"banniere" : une ligne de 200 caractères max, sans accent ni #');
+    }
+    resultat.banniere = corps.banniere.trim();
+  }
+  if (Object.keys(resultat).length === 0) throw new ErreurValidation('Aucun réglage à appliquer');
   return resultat;
 }
