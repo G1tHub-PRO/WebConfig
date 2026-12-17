@@ -76,6 +76,8 @@ export function lireConfig(env = process.env) {
     ssh: {
       utilisateur: env.SSH_UTILISATEUR,
       port: Number(env.SSH_PORT ?? 22),
+      // Port Telnet des switchs ajoutés en Telnet (23 ; 2323 pour le simulateur)
+      portTelnet: Number(env.TELNET_PORT ?? 23),
       delaiMs: Number(env.SSH_DELAI_MS ?? 15000),
       // DEBUG_SSH=1 : affiche dans le terminal tout ce que les switchs envoient
       debug: env.DEBUG_SSH === '1',

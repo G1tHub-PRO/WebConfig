@@ -281,14 +281,13 @@ function brancherAjout() {
   const form = $('form-ajout');
   const message = $('ajout-message');
   const valider = $('ajout-valider');
+  // Onglets SSH / Telnet : mêmes champs, Telnet ajoute un avertissement (tout passe en clair)
+  let protocole = 'ssh';
   for (const onglet of form.querySelectorAll('[data-protocole]')) {
     onglet.addEventListener('click', () => {
-      const telnet = onglet.dataset.protocole === 'telnet';
+      protocole = onglet.dataset.protocole;
       for (const o of form.querySelectorAll('[data-protocole]')) o.setAttribute('aria-selected', String(o === onglet));
-      $('ajout-ssh').hidden = telnet;
-      $('ajout-telnet').hidden = !telnet;
-      valider.disabled = telnet;
-      for (const champ of $('ajout-ssh').querySelectorAll('input')) champ.disabled = telnet;
+      $('ajout-telnet').hidden = protocole !== 'telnet';
     });
   }
   $('ajout-annuler').addEventListener('click', () => dialogue.close());
@@ -301,7 +300,7 @@ function brancherAjout() {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(form));
     valider.disabled = true;
-    valider.textContent = 'Connexion SSH…';
+    valider.textContent = protocole === 'telnet' ? 'Connexion Telnet…' : 'Connexion SSH…';
     message.textContent = '';
     message.classList.remove('form-message--erreur');
     try {
@@ -311,11 +310,12 @@ function brancherAjout() {
         utilisateur: v.utilisateur.trim(),
         motDePasse: v.motDePasse,
         description: v.description.trim(),
+        protocole,
       });
       etat.switchs.push(sw);
       donneesDe(sw.nom).accessible = true;
       $('emplacement-vide').before(creerUnite(sw, actions));
-      journal.notif('BAIE', 'AJOUT', `${sw.nom} (${sw.ip}, ${sw.modele ?? 'modèle inconnu'}) ajouté à la baie`);
+      journal.notif('BAIE', 'AJOUT', `${sw.nom} (${sw.ip}, ${sw.modele ?? 'modèle inconnu'}, ${sw.protocole === 'telnet' ? 'Telnet' : 'SSH'}) ajouté à la baie`);
       form.reset();
       dialogue.close();
       actions.choisirSwitch(sw.nom);

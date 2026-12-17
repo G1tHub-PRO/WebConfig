@@ -10,7 +10,7 @@
 //   POST   /api/switchs/:nom/sauvegarder      write memory
 //
 //   v2 :
-//   POST   /api/switchs                       ajouter un switch (IP, utilisateur, mot de passe SSH)
+//   POST   /api/switchs                       ajouter un switch (IP, utilisateur, mot de passe, SSH ou Telnet)
 //   DELETE /api/switchs/:nom                  retirer un switch de la baie (rien n'est envoyé au switch)
 //   DELETE /api/switchs/:nom/vlans/:id        supprimer un VLAN
 //   POST   /api/switchs/:nom/commandes        console : commandes IOS filtrées
@@ -72,7 +72,7 @@ export function routesSwitchs(config, executer, surveillance) {
 
   // ---- Liste des switchs (aucune connexion SSH, jamais de mot de passe) ----
   routeur.get('/', (req, res) => {
-    res.json(config.switchs.map(({ nom, ip, description, ajoute }) => ({ nom, ip, description, ajoute: Boolean(ajoute) })));
+    res.json(config.switchs.map(({ nom, ip, description, ajoute, protocole }) => ({ nom, ip, description, ajoute: Boolean(ajoute), protocole: protocole ?? 'ssh' })));
   });
 
   // ---- Ajouter un switch depuis l'interface web ----
@@ -94,7 +94,7 @@ export function routesSwitchs(config, executer, surveillance) {
       config.switchs.splice(config.switchs.indexOf(nouveau), 1);
       throw err;
     }
-    res.status(201).json({ nom: nouveau.nom, ip: nouveau.ip, description: nouveau.description, ajoute: true, modele });
+    res.status(201).json({ nom: nouveau.nom, ip: nouveau.ip, description: nouveau.description, ajoute: true, protocole: nouveau.protocole, modele });
   });
 
   // ---- Retirer un switch de la baie ----

@@ -207,11 +207,12 @@ function verifierMasque(valeur) {
 /**
  * Corps attendu pour ajouter un switch depuis l'interface web :
  *   { "nom": "SW3", "ip": "172.20.220.13", "utilisateur": "api-admin",
- *     "motDePasse": "...", "description": "Salle 12" }
+ *     "motDePasse": "...", "description": "Salle 12", "protocole": "ssh" }
+ * "protocole" : "ssh" (par défaut) ou "telnet" (switch sans SSH, tout passe en clair).
  */
 export function validerAjoutSwitch(corps) {
   verifierObjet(corps);
-  refuserChampsInconnus(corps, ['nom', 'ip', 'utilisateur', 'motDePasse', 'description']);
+  refuserChampsInconnus(corps, ['nom', 'ip', 'utilisateur', 'motDePasse', 'description', 'protocole']);
   const nom = verifierNomSwitch(corps.nom);
   const ip = verifierIp(corps.ip, 'ip');
   if (typeof corps.utilisateur !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(corps.utilisateur)) {
@@ -227,7 +228,9 @@ export function validerAjoutSwitch(corps) {
   if (typeof description !== 'string' || !REGEX_DESCRIPTION.test(description)) {
     throw new ErreurValidation('"description" : 80 caractères max, lettres sans accent, chiffres, espace et _ . , : ( ) / -');
   }
-  return { nom, ip, utilisateur: corps.utilisateur, motDePasse: corps.motDePasse, description: description.trim() };
+  const protocole = corps.protocole ?? 'ssh';
+  if (protocole !== 'ssh' && protocole !== 'telnet') throw new ErreurValidation('"protocole" doit valoir "ssh" ou "telnet"');
+  return { nom, ip, utilisateur: corps.utilisateur, motDePasse: corps.motDePasse, description: description.trim(), protocole };
 }
 
 /** Numéro de VLAN dans l'URL de suppression (2 à 1001, hors réservés 1002-1005). */

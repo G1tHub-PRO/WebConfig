@@ -29,7 +29,7 @@ let file = Promise.resolve();
 export function enregistrerSwitchsAjoutes(fichier, switchs) {
   const contenu = switchs
     .filter((sw) => sw.ajoute)
-    .map(({ nom, ip, description, utilisateur, motDePasse }) => ({ nom, ip, description, utilisateur, motDePasse }));
+    .map(({ nom, ip, description, utilisateur, motDePasse, protocole }) => ({ nom, ip, description, utilisateur, motDePasse, protocole: protocole ?? 'ssh' }));
   const tache = file.then(async () => {
     await mkdir(dirname(fichier), { recursive: true, mode: 0o700 });
     const temp = `${fichier}.${process.pid}.tmp`;

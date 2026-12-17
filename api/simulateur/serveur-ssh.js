@@ -67,10 +67,19 @@ export function demarrerSimulateur({ port = 2222, hote = '127.0.0.1', utilisateu
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   await import('dotenv/config');
   const port = Number(process.env.SIMULATEUR_PORT ?? 2222);
-  const { port: portReel } = await demarrerSimulateur({
+  const { port: portReel, sw } = await demarrerSimulateur({
     port,
     utilisateur: process.env.SSH_UTILISATEUR ?? 'api-admin',
     motDePasse: process.env.SSH_MOT_DE_PASSE ?? 'simulateur',
   });
   console.log(`Faux switch SSH en écoute sur 127.0.0.1:${portReel}`);
+  // Le même faux switch, aussi en Telnet (pour l'ajout d'un switch en Telnet)
+  const { demarrerSimulateurTelnet } = await import('./serveur-telnet.js');
+  const { port: portTelnet } = await demarrerSimulateurTelnet({
+    port: Number(process.env.SIMULATEUR_TELNET_PORT ?? 2323),
+    utilisateur: process.env.SSH_UTILISATEUR ?? 'api-admin',
+    motDePasse: process.env.SSH_MOT_DE_PASSE ?? 'simulateur',
+    sw,
+  });
+  console.log(`Faux switch Telnet en écoute sur 127.0.0.1:${portTelnet}`);
 }

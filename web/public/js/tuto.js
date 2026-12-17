@@ -17,7 +17,7 @@ const ETAPES = [
   ['.unite--active .leds-systeme', 'LED et bouton MODE', "SYST clignote pendant le dialogue SSH, orange si le switch ne répond pas. MODE change ce que montrent les LED de port : état, duplex ou vitesse."],
   ['.unite--active .passe-cables--bas', 'Les cordons', 'Chaque port relié a un cordon de la couleur de son VLAN. Blanc rayé : port en trunk.'],
   ['.unite--active .port-console', 'Port CONSOLE', 'Ouvre la configuration du switch. Quatre onglets : lire la running-config, la modifier directement (seules les lignes changées sont envoyées), taper des commandes IOS (les commandes dangereuses sont bloquées), et les réglages : nom, IP de gestion, passerelle, bannière.'],
-  ['.emplacement-vide', 'Ajouter un switch', "L'emplacement vide en bas de la baie : donner l'IP, l'utilisateur et le mot de passe SSH du switch. WebConfig vérifie la connexion avant de l'ajouter."],
+  ['.emplacement-vide', 'Ajouter un switch', "L'emplacement vide en bas de la baie : donner l'IP, l'utilisateur et le mot de passe du switch, en SSH ou en Telnet. WebConfig vérifie la connexion avant de l'ajouter."],
   ['#bouton-inaccessibles', 'Switchs inaccessibles', "Les switchs qui ne répondent pas en SSH sont cachés. Ce bouton les montre, avec l'erreur."],
   ['#recherche', 'Recherche', 'Trouver un port par son numéro, son VLAN (vlan 10) ou sa description. Raccourci : touche /.'],
   ['#bouton-relire', 'Relire les ports', "Relit l'état des ports tout de suite (sinon c'est fait toutes les 30 secondes)."],

@@ -4,7 +4,7 @@
 import 'dotenv/config';
 import { creerApp } from './app.js';
 import { lireConfig } from './config.js';
-import { executerSsh, ouvrirSessionSsh } from './ssh/connexion.js';
+import { executerCommandes, ouvrirSession } from './session.js';
 import { creerSurveillanceDebits } from './debits.js';
 import { avecFileAttente } from './ssh/file-attente.js';
 
@@ -17,12 +17,12 @@ try {
   process.exit(1);
 }
 
-// Connexion SSH réelle, une requête à la fois par switch
-const executer = avecFileAttente((sw, commandes) => executerSsh(sw, commandes, config.ssh));
+// Connexion réelle (SSH, ou Telnet pour les switchs ajoutés ainsi), une requête à la fois par switch
+const executer = avecFileAttente((sw, commandes) => executerCommandes(sw, commandes, config.ssh));
 
 // Débits en temps réel : une session SSH gardée ouverte par switch regardé
 const surveillance = creerSurveillanceDebits({
-  ouvrirSession: (sw) => ouvrirSessionSsh(sw, config.ssh),
+  ouvrirSession: (sw) => ouvrirSession(sw, config.ssh),
   periodeMs: config.periodeDebitsMs,
 });
 

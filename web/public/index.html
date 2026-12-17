@@ -137,7 +137,7 @@
     </form>
   </dialog>
 
-  <!-- Ajouter un switch : l'API vérifie la connexion SSH avant de l'enregistrer -->
+  <!-- Ajouter un switch : l'API vérifie la connexion (SSH ou Telnet) avant de l'enregistrer -->
   <dialog class="ajout" id="ajout" aria-labelledby="ajout-titre">
     <form method="dialog" class="ajout__form" id="form-ajout">
       <h2 id="ajout-titre">Ajouter un switch</h2>
@@ -149,15 +149,14 @@
         <div class="ajout__grille">
           <label>Nom <input name="nom" required maxlength="32" pattern="[A-Za-z0-9_\-]{1,32}" placeholder="SW3" autocomplete="off"></label>
           <label>Adresse IP <input name="ip" required pattern="\d{1,3}(\.\d{1,3}){3}" placeholder="172.20.220.13" autocomplete="off" inputmode="decimal"></label>
-          <label>Utilisateur SSH <input name="utilisateur" required maxlength="64" pattern="[A-Za-z0-9._\-]{1,64}" autocomplete="off" placeholder="api-admin"></label>
-          <label>Mot de passe SSH <input name="motDePasse" type="password" required maxlength="128" autocomplete="new-password"></label>
+          <label>Utilisateur <input name="utilisateur" required maxlength="64" pattern="[A-Za-z0-9._\-]{1,64}" autocomplete="off" placeholder="api-admin"></label>
+          <label>Mot de passe <input name="motDePasse" type="password" required maxlength="128" autocomplete="new-password"></label>
           <label class="ajout__large">Description (facultatif) <input name="description" maxlength="80" pattern="[A-Za-z0-9 _.,:\(\)\/\-]*" placeholder="Salle 12, baie B"></label>
         </div>
         <p class="ajout__note">Le mot de passe est gardé sur le serveur API seulement (fichier lisible par le seul service), jamais dans la page ni dans le dépôt.</p>
       </div>
       <div class="ajout__telnet" id="ajout-telnet" hidden>
-        <p class="en-construction"><span>En construction</span></p>
-        <p class="ajout__note">Telnet envoie le mot de passe en clair sur le réseau. Il sera proposé plus tard pour les switchs sans SSH ; en attendant, activer SSH sur le switch (voir config/switch-cisco-2960-plus.txt).</p>
+        <p class="ajout__note ajout__note--attention">Telnet n'est pas chiffré : le mot de passe et la configuration passent en clair sur le réseau. À réserver aux switchs sans SSH. Sur le switch, les lignes VTY doivent accepter Telnet (<code>transport input telnet ssh</code>, <code>login local</code>) et l'utilisateur doit avoir <code>privilege 15</code>.</p>
       </div>
       <p class="form-message" id="ajout-message" role="status"></p>
       <div class="ajout__boutons">
