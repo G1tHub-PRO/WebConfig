@@ -9,13 +9,10 @@ node "Poste client\n172.20.220.30+" as pc {
   component "Navigateur web" as nav
 }
 
-node "Serveur Web (Node.js)\n172.20.220.20" as web {
-  component "Interface web\n(à venir)" as ui
-}
-
-node "Serveur API (Node.js)\n172.20.220.10 : 3000" as api {
-  component "Express\n(routes /api/...)" as rest
-  component "ssh2\n(client SSH)" as ssh
+node "Serveur WebConfig (Linux)\n172.20.220.10\ninstallé par install.sh" as srv {
+  component "Apache :80\n(reverse proxy /webconfig/)" as apache
+  component "Serveur Web (Node.js)\n127.0.0.1:8080\npages + relais /api" as web
+  component "Serveur API (Node.js)\n:3000\nExpress, ssh2, Telnet" as api
 }
 
 node "SW1 — Cisco 2960 Plus\nVLAN 99 : 172.20.220.11" as sw1 {
@@ -26,11 +23,11 @@ node "SW2 — Cisco 2960 Plus\nVLAN 99 : 172.20.220.12" as sw2 {
 }
 
 user --> nav
-nav --> ui : HTTP
-ui --> rest : HTTP / JSON\nen-tête X-API-Key
-rest --> ssh
-ssh --> ios1 : SSH v2 (port 22)\nutilisateur api-admin
-ssh --> ios2 : SSH v2 (port 22)
+nav --> apache : HTTP\nhttp://172.20.220.10/webconfig/
+apache --> web : HTTP
+web --> api : HTTP / JSON\n(routes autorisées seulement)
+api --> ios1 : SSH v2 (port 22)\nutilisateur api-admin
+api --> ios2 : SSH, ou Telnet (port 23)\npour un switch sans SSH
 
 note as N1
   SSH ouvert à tout le réseau

@@ -7,28 +7,40 @@ actor "Administrateur\nréseau" as admin
 actor "Switch\nCisco 2960 Plus" as sw <<système>>
 
 rectangle "WebConfig" {
-  usecase "Créer un VLAN" as UC1
-  usecase "Configurer une interface" as UC2
-  usecase "Voir la configuration" as UC3
   usecase "Voir les informations\ndu switch" as UC4
-  usecase "Voir la vitesse et\nl'utilisation des ports" as UC6
+  usecase "Voir la vitesse, les débits\nen direct et les erreurs d'un port" as UC6
+  usecase "Configurer un ou\nplusieurs ports" as UC2
+  usecase "Retirer un port\nde son VLAN" as UC9
+  usecase "Créer un VLAN" as UC1
+  usecase "Supprimer un VLAN" as UC8
+  usecase "Lire et éditer la\nconfiguration (console)" as UC3
+  usecase "Détecter et couper\nles boucles" as UC10
   usecase "Sauvegarder\nla configuration" as UC7
-  usecase "Choisir le switch\net s'y connecter en SSH" as UC5
+  usecase "Ajouter ou retirer\nun switch" as UC11
+  usecase "Se connecter au switch\nen SSH ou Telnet" as UC5
 }
 
-admin --> UC1
-admin --> UC2
-admin --> UC3
 admin --> UC4
 admin --> UC6
+admin --> UC2
+admin --> UC9
+admin --> UC1
+admin --> UC8
+admin --> UC3
+admin --> UC10
 admin --> UC7
+admin --> UC11
 
-UC1 ..> UC5 : <<include>>
-UC2 ..> UC5 : <<include>>
-UC3 ..> UC5 : <<include>>
 UC4 ..> UC5 : <<include>>
 UC6 ..> UC5 : <<include>>
+UC2 ..> UC5 : <<include>>
+UC9 ..> UC5 : <<include>>
+UC1 ..> UC5 : <<include>>
+UC8 ..> UC5 : <<include>>
+UC3 ..> UC5 : <<include>>
+UC10 ..> UC5 : <<include>>
 UC7 ..> UC5 : <<include>>
+UC11 ..> UC5 : <<include>>
 
 UC5 --> sw
 @enduml

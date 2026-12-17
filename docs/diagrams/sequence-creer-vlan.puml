@@ -5,20 +5,20 @@ autonumber
 
 actor "Administrateur" as admin
 participant "Navigateur" as nav
-participant "Serveur Web\n172.20.220.20" as web
-participant "Serveur API\n172.20.220.10" as api
+participant "Apache + Serveur Web\n172.20.220.10/webconfig/" as web
+participant "Serveur API\n127.0.0.1:3000" as api
 participant "Switch SW1\n172.20.220.11" as sw
 
 admin -> nav : Saisit le n° et le nom du VLAN
 nav -> web : Envoie le formulaire
-web -> api : POST /api/switchs/SW1/vlans\nX-API-Key + {"id": 10, "nom": "ELEVES"}
-api -> api : Vérifie la clé et les données\n(VLAN 2 à 1001, pas le 99)
+web -> api : POST /api/switchs/SW1/vlans\n{"id": 10, "nom": "ELEVES"}
+api -> api : Vérifie les données\n(VLAN 2 à 1001, pas le 99)
 api -> api : Attend son tour\n(une session à la fois par switch)
-api -> sw : Ouvre une session SSH (api-admin)
+api -> sw : Ouvre une session SSH\n(ou Telnet)
 activate sw
 api -> sw : terminal length 0\nconfigure terminal\nvlan 10\nname ELEVES\nend
 sw --> api : Sortie des commandes
-api -> sw : Ferme la session SSH
+api -> sw : Ferme la session
 deactivate sw
 
 alt Succès

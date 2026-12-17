@@ -4,26 +4,43 @@ title Diagramme de composants — Serveur API (dossier api/)
 
 component "server.js\n(point d'entrée)" as server
 component "config.js\n(.env + switchs.json)" as config
+component "switchs-ajoutes.js\n(switchs ajoutés / retirés)" as ajoutes
 component "app.js\n(Express)" as app
-component "middlewares/auth.js\n(clé X-API-Key)" as auth
+component "middlewares/auth.js\n(clé X-API-Key facultative)" as auth
 component "routes/switchs.js\n(les routes)" as routes
+component "middlewares/erreurs.js\n(codes HTTP)" as err
+component "debits.js\n(débits en direct)" as debits
 component "validation.js\n(listes blanches)" as valid
 component "cisco/commandes.js\n(commandes IOS)" as cmd
 component "cisco/analyse.js\n(sorties show -> JSON)" as analyse
+component "cisco/ponts.js\n(détection des boucles)" as ponts
+component "cisco/filtre.js\n(filtre de la console)" as filtre
+component "cisco/difference.js\n(lignes de config changées)" as diff
 component "ssh/file-attente.js\n(1 session par switch)" as file
+component "session.js\n(SSH ou Telnet)" as session
+component "ssh/connexion.js\n(ssh2)" as ssh
+component "telnet/connexion.js\n(node:net)" as telnet
 component "ssh/dialogue.js\n(envoi, attente du prompt)" as dial
-component "ssh/connexion.js\n(ssh2)" as conn
-component "middlewares/erreurs.js\n(codes HTTP)" as err
 
 server --> config
+config --> ajoutes
 server --> app
+server --> debits
+server --> file
 app --> auth
 app --> routes
 app --> err
 routes --> valid
 routes --> cmd
 routes --> analyse
-routes --> file
-file --> dial
-dial --> conn
+routes --> ponts
+routes --> filtre
+routes --> diff
+routes --> ajoutes
+file --> session
+debits --> session
+session --> ssh
+session --> telnet
+ssh --> dial
+telnet --> dial
 @enduml

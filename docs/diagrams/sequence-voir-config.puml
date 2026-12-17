@@ -5,18 +5,18 @@ autonumber
 
 actor "Administrateur" as admin
 participant "Navigateur" as nav
-participant "Serveur Web\n172.20.220.20" as web
-participant "Serveur API\n172.20.220.10" as api
+participant "Apache + Serveur Web\n172.20.220.10/webconfig/" as web
+participant "Serveur API\n127.0.0.1:3000" as api
 participant "Switch SW1\n172.20.220.11" as sw
 
-admin -> nav : Choisit un switch\net clique sur « Voir la conf »
+admin -> nav : Clique sur le port CONSOLE\nde la façade du switch
 nav -> web : Requête de la page
-web -> api : GET /api/switchs/SW1/config\nX-API-Key
-api -> sw : Ouvre une session SSH
+web -> api : GET /api/switchs/SW1/config
+api -> sw : Ouvre une session SSH\n(ou Telnet)
 activate sw
 api -> sw : terminal length 0\nshow running-config
 sw --> api : Configuration (texte)
-api -> sw : Ferme la session SSH
+api -> sw : Ferme la session
 deactivate sw
 api --> web : 200 + configuration (JSON)
 web --> nav : Page avec la configuration
