@@ -4,6 +4,8 @@ Guide pas à pas pour installer le serveur API WebConfig sur un serveur **Debian
 
 Adresses du projet : serveur API `172.20.220.10`, SW1 `172.20.220.11`, SW2 `172.20.220.12` (réseau 172.20.0.0/16, passerelle 172.20.1.1).
 
+> **Installation automatique** : depuis le dossier du projet cloné, `./install.sh` fait tout ce guide et [installation-web.md](installation-web.md) d'un coup (Node.js, `npm ci`, `.env`, services systemd, Apache sur `/webconfig/`). Il ne réinstalle pas Apache et ne touche à aucun site existant. On peut le relancer : les `.env` déjà remplis sont gardés.
+
 ## 1. Installer Node.js 22
 
 Le paquet `nodejs` des dépôts Ubuntu/Debian est souvent trop ancien (il faut Node.js 20 minimum). On utilise celui de NodeSource :
