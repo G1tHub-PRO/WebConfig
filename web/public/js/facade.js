@@ -255,6 +255,9 @@ const branchesConnus = new Map(); // switch -> Set des ports reliés au dernier 
 const geometries = new Map(); // switch -> Map port -> dessin du cordon (pour le débrancher)
 const animations = new Map(); // switch -> Map port -> { sens: 'branche'|'debranche', debut, geo }
 let numeroMasque = 0;
+const PROPORTION_FICHE = 0.8; // largeur de la fiche / largeur du trou
+const RAYON = 12; // rayon du virage du câble (px)
+const PASSE_CABLES = 76; // hauteur des passe-câbles (px), voir .passe-cables
 
 /**
  * Dessine les cordons : du bord de la baie jusqu'au connecteur, en passant
@@ -289,16 +292,24 @@ export function dessinerCordons(unite, ports) {
   }
 
   const geos = new Map();
-  const ECART = 5; // distance entre deux couloirs
+  // La fiche dépasse du port : les câbles ne tournent qu'au-dessus (ou au-dessous)
+  // de la fiche, comme un vrai cordon qui sort droit du switch.
+  // sortie = du bord de la façade au premier couloir : ce qui dépasse de la fiche + le virage
+  const t = relies[0]?.trou ?? { l: 0, h: 0, y: yHautFacade };
+  const k = (t.l * PROPORTION_FICHE) / 42;
+  const sortie = Math.max(10, 96 * k - 0.75 * t.h - (t.y - yHautFacade) + RAYON + 2);
   for (const haut of [true, false]) {
     const rangee = relies.filter((c) => c.haut === haut);
+    const place = Math.max(10, PASSE_CABLES - 4 - sortie);
+    const plusLong = Math.max(1, ...[rangee.filter((c) => c.x < boite.width / 2).length, rangee.filter((c) => c.x >= boite.width / 2).length]);
+    const ECART = Math.min(5, place / plusLong); // distance entre deux couloirs
     // Les cordons vont vers le bord le plus proche
     const versGauche = rangee.filter((c) => c.x < boite.width / 2).sort((a, b) => a.x - b.x);
     const versDroite = rangee.filter((c) => c.x >= boite.width / 2).sort((a, b) => b.x - a.x);
     for (const [groupe, xBord] of [[versGauche, -4], [versDroite, boite.width + 4]]) {
       groupe.forEach((c, i) => {
         // Le cordon le plus proche du bord prend le couloir le plus près de la façade
-        const yCouloir = haut ? yHautFacade - 10 - i * ECART : yBasFacade + 10 + i * ECART;
+        const yCouloir = haut ? yHautFacade - sortie - i * ECART : yBasFacade + sortie + i * ECART;
         geos.set(c.port.port, geometrie(c, yCouloir, xBord, haut));
       });
     }
@@ -336,11 +347,11 @@ function geometrie(c, yCouloir, xBord, haut) {
   const trunk = c.port.vlan === 'trunk';
   const couleur = trunk ? '#e4e4dc' : couleurVlan(c.port.vlan).hex;
   const sens = haut ? -1 : 1;
-  const rayon = Math.min(14, Math.abs(yCouloir - c.y) - 4);
+  const rayon = RAYON;
   const versDroite = xBord > c.x;
   const xCourbe = c.x + (versDroite ? rayon : -rayon);
-  // Fond du trou : la pointe de la fiche s'arrête là
-  const yFond = haut ? c.trou.y + c.trou.h - 1 : c.trou.y + 1;
+  // La pointe de la fiche s'arrête aux trois quarts du trou (comme dans la présentation)
+  const yFond = haut ? c.trou.y + c.trou.h * 0.75 : c.trou.y + c.trou.h * 0.25;
   // Chemin : horizontale depuis le bord, quart de cercle, puis droit dans le port
   const d = [
     `M ${xBord} ${yCouloir}`,
@@ -401,14 +412,16 @@ function cordon(geo, anim, maintenant) {
     degrade,
     svg('rect', { x: trou.x, y: trou.y, width: trou.l, height: trou.h, fill: `url(#${id}-g)` }));
 
+  // Câble à la même échelle que la fiche (14 unités de large pour 42, comme la présentation)
+  const echelle = (trou.l * PROPORTION_FICHE) / 42;
   const cable = svg('g', { class: 'cordon__cable' },
-    svg('path', { d, class: 'cordon__ombre', pathLength: 1 }),
-    svg('path', { d, class: 'cordon__gaine', stroke: couleur, pathLength: 1 }));
+    svg('path', { d, class: 'cordon__ombre', pathLength: 1, style: { 'stroke-width': `${(18 * echelle).toFixed(2)}px` } }),
+    svg('path', { d, class: 'cordon__gaine', stroke: nuance(couleur, 0.62), pathLength: 1, style: { 'stroke-width': `${(17 * echelle).toFixed(2)}px` } }),
+    svg('path', { d, class: 'cordon__gaine', stroke: couleur, pathLength: 1, style: { 'stroke-width': `${(14 * echelle).toFixed(2)}px` } }));
   // Trunk : liseré noir pointillé, pour le distinguer d'un port d'accès
   if (trunk) cable.append(svg('path', { d, class: 'cordon__rayure' }));
 
   // La fiche suit le chemin du câble ; à l'arrêt, elle est au bout (dans le port)
-  const echelle = (trou.l * 0.92) / 42;
   const fiche = svg('g', { class: 'cordon__fiche' },
     svg('g', { transform: `scale(${echelle.toFixed(3)})` }, ...ficheRj45(couleur)));
   fiche.style.setProperty('offset-path', `path('${d}')`);
