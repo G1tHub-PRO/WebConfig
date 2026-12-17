@@ -70,7 +70,9 @@ const actions = {
       etat.selection = new Set([nomPort]);
     }
     afficher();
-    $('fiche').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Clic simple : on amène la fiche à l'écran. Ctrl + clic : on ne bouge pas la page,
+    // l'utilisateur est en train de choisir d'autres ports sur la façade.
+    if (!ajouter) $('fiche').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   },
 
   changerModeLed() {
