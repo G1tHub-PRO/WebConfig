@@ -40,3 +40,37 @@ export function enregistrerSwitchsAjoutes(fichier, switchs) {
   file = tache.catch(() => {});
   return tache;
 }
+
+// ---------------------------------------------------------------------
+// Switchs de config/switchs.json retirés depuis l'interface web.
+// On ne réécrit pas config/switchs.json (il est dans le dépôt : un git pull
+// entrerait en conflit) : on garde à part la liste des noms retirés.
+// Pour remettre un switch : enlever son nom de data/switchs-retires.json.
+// ---------------------------------------------------------------------
+
+/** Noms des switchs retirés (lecture au démarrage). */
+export function chargerSwitchsRetires(fichier) {
+  try {
+    const liste = JSON.parse(readFileSync(fichier, 'utf8'));
+    return Array.isArray(liste) ? liste.map((n) => String(n).toLowerCase()) : [];
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+}
+
+let fileRetires = Promise.resolve();
+
+/** Ajoute un nom à la liste des switchs retirés (écriture atomique). */
+export function enregistrerSwitchRetire(fichier, nom) {
+  const tache = fileRetires.then(async () => {
+    const noms = new Set(chargerSwitchsRetires(fichier));
+    noms.add(nom.toLowerCase());
+    await mkdir(dirname(fichier), { recursive: true, mode: 0o700 });
+    const temp = `${fichier}.${process.pid}.tmp`;
+    await writeFile(temp, JSON.stringify([...noms], null, 2) + '\n', { mode: 0o600 });
+    await rename(temp, fichier);
+  });
+  fileRetires = tache.catch(() => {});
+  return tache;
+}

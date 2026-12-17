@@ -292,13 +292,40 @@ function brancherAjout() {
   };
 }
 
+/**
+ * Fenêtre de confirmation. Renvoie true si l'utilisateur confirme.
+ * "Annuler" a le focus : Entrée ou Échap ne retirent rien.
+ */
+function confirmer({ titre, texte, oui }) {
+  const dialogue = $('confirmation');
+  $('confirmation-titre').textContent = titre;
+  $('confirmation-texte').textContent = texte;
+  $('confirmation-oui').textContent = oui;
+  dialogue.returnValue = 'non';
+  dialogue.showModal();
+  return new Promise((ok) => dialogue.addEventListener('close', () => ok(dialogue.returnValue === 'oui'), { once: true }));
+}
+
+async function confirmerRetrait(sw) {
+  const accord = await confirmer({
+    titre: `Retirer ${sw.nom} de la baie ?`,
+    texte:
+      `${sw.nom} (${sw.ip}) ne sera plus géré par WebConfig. Rien n'est envoyé au switch : sa configuration ne change pas. ` +
+      (sw.ajoute
+        ? 'Ses identifiants SSH seront effacés du serveur API : pour le remettre, il faudra le rajouter avec son mot de passe.'
+        : "Il est défini dans config/switchs.json : pour le remettre, enlever son nom du fichier api/data/switchs-retires.json sur le serveur API, puis redémarrer l'API."),
+    oui: `Oui, retirer ${sw.nom}`,
+  });
+  if (accord) await retirerSwitch(sw.nom);
+}
+
 async function retirerSwitch(nom) {
   try {
     await api.retirerSwitch(nom);
     etat.switchs = etat.switchs.filter((s) => s.nom !== nom);
     etat.donnees.delete(nom);
     document.querySelector(`.unite[data-switch="${CSS.escape(nom)}"]`)?.remove();
-    journal.notif('BAIE', 'RETRAIT', `${nom} retiré de la baie (identifiants effacés du serveur API)`);
+    journal.notif('BAIE', 'RETRAIT', `${nom} retiré de la baie`);
     etat.actif = null;
     const suivant = etat.switchs.find((s) => donneesDe(s.nom).accessible);
     if (suivant) actions.choisirSwitch(suivant.nom);
@@ -380,12 +407,10 @@ function afficher() {
       fiche.replaceChildren(fichePlusieurs(choisis, d.infos?.vlans, actionsFiche));
     } else if (sw) {
       fiche.replaceChildren(ficheSwitch(sw, d.infos, d.ports, enLecture));
-      // Switch ajouté depuis le web : on peut le retirer de la baie
-      if (sw.ajoute) {
-        const retirer = el('button', { type: 'button', class: 'bouton bouton--retrait' }, `Maintenir pour retirer ${sw.nom} de la baie`);
-        maintenirPourConfirmer(retirer, { duree: 1200, action: () => retirerSwitch(sw.nom) });
-        fiche.append(el('p', { class: 'fiche__retrait' }, retirer));
-      }
+      // Retirer le switch de la baie : maintenir le bouton, PUIS confirmer dans une fenêtre
+      const retirer = el('button', { type: 'button', class: 'bouton bouton--retrait' }, `Maintenir pour retirer ${sw.nom} de la baie`);
+      maintenirPourConfirmer(retirer, { duree: 1200, action: () => confirmerRetrait(sw) });
+      fiche.append(el('p', { class: 'fiche__retrait' }, retirer));
     } else {
       const enTest = etat.switchs.some((s) => donneesDe(s.nom).accessible === undefined);
       fiche.replaceChildren(

@@ -56,7 +56,7 @@ Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, tou
 | POST | `/api/switchs/:nom/sauvegarder` | Sauvegarder la config | `write memory` |
 | GET | `/api/protections` | Ports et VLAN protégés, VLAN de gestion | aucune |
 | POST | `/api/switchs` | Ajouter un switch (`nom`, `ip`, `utilisateur`, `motDePasse`, `description`) : la connexion SSH est testée avant d'enregistrer | `show version` |
-| DELETE | `/api/switchs/:nom` | Retirer un switch ajouté depuis le web | aucune |
+| DELETE | `/api/switchs/:nom` | Retirer un switch de la baie (rien n'est envoyé au switch). Ajouté depuis le web : effacé avec ses identifiants. Venant de `config/switchs.json` : son nom est noté dans `data/switchs-retires.json` (pour le remettre, l'enlever de ce fichier et redémarrer l'API) | aucune |
 | DELETE | `/api/switchs/:nom/vlans/:id` | Supprimer un VLAN | `no vlan <id>` |
 | POST | `/api/switchs/:nom/commandes` | Console : `{ "commandes": "show vlan\nconf t\n..." }`, filtrées (voir plus bas) | celles envoyées |
 | POST | `/api/switchs/:nom/config/apercu` | Édition de la running-config : `{ ancienne, nouvelle }` → lignes qui seraient envoyées | aucune |

@@ -1636,3 +1636,19 @@ input[type="range"] { accent-color: var(--attention); }
 }
 .debit[data-sens="sortie"] .debit__trace polyline { stroke: var(--console-bleu); }
 .tableau-ports td[data-port] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---- Fenêtre de confirmation ---- */
+.confirmation {
+  width: min(480px, 94vw);
+  padding: 22px;
+  border: 2px solid var(--attention);
+  border-radius: 6px;
+  background: var(--fond-carte);
+  color: var(--texte);
+}
+.confirmation::backdrop { background: rgb(5 6 7 / .6); }
+.confirmation h2 { margin: 0 0 10px; font-size: 1.5rem; }
+.confirmation p { margin: 0 0 18px; line-height: 1.45; }
+.confirmation__boutons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.bouton--danger { background-color: #b3261e; border-color: #b3261e; color: #fff; }
+.bouton--danger:hover { background-color: #d0342b; }

@@ -11,7 +11,7 @@
 //
 //   v2 :
 //   POST   /api/switchs                       ajouter un switch (IP, utilisateur, mot de passe SSH)
-//   DELETE /api/switchs/:nom                  retirer un switch ajouté depuis le web
+//   DELETE /api/switchs/:nom                  retirer un switch de la baie (rien n'est envoyé au switch)
 //   DELETE /api/switchs/:nom/vlans/:id        supprimer un VLAN
 //   POST   /api/switchs/:nom/commandes        console : commandes IOS filtrées
 //   POST   /api/switchs/:nom/config/apercu    édition de la running-config : lignes qui seront envoyées
@@ -31,7 +31,7 @@ import {
 } from '../validation.js';
 import { filtrerCommandes } from '../cisco/filtre.js';
 import { differenceConfig, empreinteConfig } from '../cisco/difference.js';
-import { enregistrerSwitchsAjoutes } from '../switchs-ajoutes.js';
+import { enregistrerSwitchRetire, enregistrerSwitchsAjoutes } from '../switchs-ajoutes.js';
 import {
   commandesConfig,
   commandesConfigInterface,
@@ -89,15 +89,22 @@ export function routesSwitchs(config, executer, surveillance) {
     res.status(201).json({ nom: nouveau.nom, ip: nouveau.ip, description: nouveau.description, ajoute: true, modele });
   });
 
-  // ---- Retirer un switch ajouté depuis le web ----
+  // ---- Retirer un switch de la baie ----
+  // Rien n'est envoyé au switch : WebConfig arrête seulement de le gérer.
+  //  - switch ajouté depuis le web : il est effacé de data/switchs-ajoutes.json (identifiants compris) ;
+  //  - switch de config/switchs.json : son nom est noté dans data/switchs-retires.json
+  //    (le fichier du dépôt n'est pas modifié).
   routeur.delete('/:nom', async (req, res) => {
     const sw = trouverSwitch(req.params.nom);
-    if (!sw.ajoute) {
-      throw new ErreurInterdit(`${sw.nom} est défini dans config/switchs.json : le retirer de ce fichier sur le serveur API`);
-    }
     config.switchs.splice(config.switchs.indexOf(sw), 1);
-    await enregistrerSwitchsAjoutes(config.fichierSwitchsAjoutes, config.switchs);
-    res.json({ nom: sw.nom, retire: true });
+    try {
+      if (sw.ajoute) await enregistrerSwitchsAjoutes(config.fichierSwitchsAjoutes, config.switchs);
+      else await enregistrerSwitchRetire(config.fichierSwitchsRetires, sw.nom);
+    } catch (err) {
+      config.switchs.push(sw); // pas enregistré : le switch reste dans la baie
+      throw err;
+    }
+    res.json({ nom: sw.nom, retire: true, ajoute: Boolean(sw.ajoute) });
   });
 
   // ---- Voir les infos ----
