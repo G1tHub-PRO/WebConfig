@@ -1655,10 +1655,9 @@ input[type="range"] { accent-color: var(--attention); }
 
 /* =====================================================================
    Ponts et boucles
-   Un port à problème porte une étiquette de consignation, comme celle
-   qu'on accroche au port qu'on vient de couper dans une vraie baie :
-   rouge = coupé, jaune et noir = pont (switch qui parle spanning-tree),
-   jaune = suspect (hub ou petit switch non géré).
+   Une boucle porte une étiquette de consignation, comme celle qu'on
+   accroche au port qu'on vient de couper dans une vraie baie :
+   jaune et noir = boucle, rouge = port coupé par le switch.
    ===================================================================== */
 :root {
   --consigne: #c62a1f;       /* étiquette rouge "coupé" */
@@ -1669,67 +1668,8 @@ input[type="range"] { accent-color: var(--attention); }
 .ponts__entete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
 .ponts__entete .titre-section { margin-right: auto; }
 .ponts__quand { margin: 0 0 12px; font-family: var(--mono); font-size: .72rem; color: var(--texte-doux); }
-.ponts__sous-titre {
-  margin: 18px 0 8px;
-  font-size: .8rem;
-  font-weight: 600;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--texte-doux);
-}
 .ponts__rien { margin: 14px 0; color: var(--ok); font-weight: 600; }
 .ponts__alerte { margin: 6px 0; color: var(--attention); }
-.ponts__surveiller { margin: 10px 0 0; color: var(--texte-doux); font-size: .9rem; }
-
-/* ---- Racine du spanning-tree : SW1 ── Fa0/7 ──▶ pont racine ---- */
-.racines .ponts__sous-titre { margin-top: 0; }
-.chaine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 0;
-  margin: 0 0 6px;
-}
-.chaine__noeud {
-  display: inline-grid;
-  padding: 3px 10px;
-  background: var(--ruban);
-  color: #111;
-  font-weight: 700;
-  box-shadow: 0 1px 2px rgb(0 0 0 / .5);
-}
-.chaine__noeud small { font-weight: 500; font-size: .72rem; color: #555; }
-.chaine__noeud--racine { box-shadow: 0 1px 2px rgb(0 0 0 / .5), inset 4px 0 0 var(--ok); padding-left: 14px; }
-.chaine__lien {
-  position: relative;
-  min-width: 92px;
-  margin: 0 2px;
-  padding: 0 14px 4px 10px;
-  border: 0;
-  border-bottom: 2px solid var(--texte-doux);
-  background: none;
-  color: var(--texte);
-  font: 600 .8rem var(--mono);
-  cursor: pointer;
-}
-/* pointe de flèche au bout du câble */
-.chaine__lien::after {
-  content: '';
-  position: absolute;
-  right: -2px;
-  bottom: -6px;
-  border: 5px solid transparent;
-  border-left: 8px solid var(--texte-doux);
-  border-right: 0;
-}
-.chaine__lien:hover { color: var(--texte-fort); }
-.chaine__texte { margin-left: 12px; color: var(--texte-doux); }
-.chaine--ok .chaine__texte { color: var(--ok); }
-.chaine--critique .chaine__lien { border-bottom-color: var(--consigne); color: var(--consigne); }
-.chaine--critique .chaine__lien::after { border-left-color: var(--consigne); }
-.chaine--critique .chaine__noeud--racine { box-shadow: 0 1px 2px rgb(0 0 0 / .5), inset 4px 0 0 var(--consigne); }
-.chaine--critique .chaine__texte { color: var(--consigne); font-weight: 600; }
-p.chaine--critique { color: var(--consigne); font-weight: 600; }
 
 /* ---- Étiquettes de consignation ---- */
 .etiquettes {
@@ -1759,11 +1699,10 @@ p.chaine--critique { color: var(--consigne); font-weight: 600; }
   height: 10px;
   background: var(--teinte);
 }
-.etiquette--pont::before {
+.etiquette--boucle::before {
   background: repeating-linear-gradient(-45deg, var(--balisage) 0 8px, #141414 8px 16px);
 }
 .etiquette--bloque { --teinte: var(--consigne); }
-.etiquette--suspect::before { opacity: .55; }
 /* œillet : le trou de l'étiquette, par lequel passe le collier */
 .etiquette__oeillet {
   position: absolute;
@@ -1796,74 +1735,24 @@ p.chaine--critique { color: var(--consigne); font-weight: 600; }
   text-decoration: underline dotted 1px;
   text-underline-offset: 4px;
 }
-.etiquette__desc { color: var(--texte-doux); }
-.etiquette__raisons { margin: 8px 0 0; padding-left: 1.1em; }
-.etiquette__raisons li { margin: 3px 0; }
-.etiquette__macs { margin: 8px 0 0; font-family: var(--mono); font-size: .66rem; color: var(--texte-doux); word-spacing: .4em; }
+.etiquette__entre { color: var(--texte-doux); font-size: 1.2rem; }
+.etiquette__texte { margin: 8px 0 0; }
+.etiquette__conseil { margin: 6px 0 0; color: var(--texte-doux); }
 .etiquette__boutons { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
 
-/* ---- Couverture des protections et formulaire ---- */
-.couverture { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 4px; max-width: 560px; }
-.couverture__ligne {
-  display: grid;
-  grid-template-columns: 9.5em minmax(0, 1fr) 3.6em;
-  align-items: center;
-  gap: 10px;
-}
-.couverture__barre {
-  height: 8px;
-  background: var(--trait-doux);
-  background-image: linear-gradient(var(--ok), var(--ok));
-  background-size: calc(var(--part) * 100%) 100%;
-  background-repeat: no-repeat;
-}
-.couverture__nombre { font-family: var(--mono); font-size: .72rem; text-align: right; }
-.contre { max-width: 860px; }
-.contre__cible { border: 0; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; }
-.contre__cible legend { padding: 0 0 4px; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: var(--texte-doux); }
-.contre__ligne {
-  display: grid;
-  grid-template-columns: 11em 5.5em minmax(0, 1fr);
-  align-items: center;
-  gap: 4px 12px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--trait-doux);
-}
-.contre__ligne > .case { grid-column: 1; }
-.contre__ligne > .contre__aide { grid-column: 3; color: var(--texte-doux); }
-.contre__nombre {
-  grid-column: 2;
-  width: 100%;
-  padding: 3px 6px;
-  border: 1px solid var(--champ-bord);
-  background: var(--champ);
-  color: var(--texte);
-  font: 500 .9rem var(--mono);
-}
-.contre .apercu__titre { margin-top: 14px; margin-bottom: 6px; }
-.contre__boutons { margin: 12px 0 6px; }
-.contre__boutons .bouton { white-space: normal; }
-.contre__note { margin: 8px 0 0; font-size: .85rem; color: var(--texte-doux); }
-@media (max-width: 600px) {
-  .contre__ligne { grid-template-columns: minmax(0, 1fr) 5.5em; }
-  .contre__ligne > .contre__aide { grid-column: 1 / -1; }
-}
-
 /* ---- Marques sur la façade ---- */
-/* pont : numéro sur ruban de balisage jaune et noir ; suspect : numéro sur fond jaune.
+/* boucle : numéro sur ruban de balisage jaune et noir.
    On marque le numéro (pas le trou) : le connecteur du cordon cacherait la marque. */
-.port[data-alerte="pont"] .port__numero,
-.port[data-alerte="suspect"] .port__numero {
+.port[data-alerte="boucle"] .port__numero {
   padding: 0 .25cqw;
   border-radius: 1px;
   color: #141414;
   font-weight: 700;
 }
-.port[data-alerte="pont"] .port__numero {
+.port[data-alerte="boucle"] .port__numero {
   background: repeating-linear-gradient(-45deg, var(--balisage) 0 4px, #fff3c4 4px 8px);
   box-shadow: 0 0 0 1px #141414;
 }
-.port[data-alerte="suspect"] .port__numero { background: var(--balisage); }
 /* coupé : petite étiquette rouge pendue au port */
 .port[data-alerte="bloque"]::after {
   content: '';
@@ -1881,7 +1770,7 @@ p.chaine--critique { color: var(--consigne); font-weight: 600; }
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .port[data-alerte="pont"] .port__numero { animation: balisage 1.6s ease-in-out infinite; }
+  .port[data-alerte="boucle"] .port__numero { animation: balisage 1.6s ease-in-out infinite; }
 }
 @keyframes balisage {
   50% { box-shadow: 0 0 0 1px #141414, 0 0 8px 2px var(--balisage); }

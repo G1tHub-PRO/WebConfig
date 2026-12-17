@@ -1,14 +1,13 @@
-// Ponts et boucles : lecture des sorties IOS, diagnostic, commandes,
-// puis les routes de bout en bout avec le faux switch (switch pirate sur Fa0/7,
-// petit switch non géré sur Fa0/9).
+// Boucles : lecture des sorties IOS, diagnostic, puis les routes de bout en
+// bout avec le faux switch (un switch normal sur Fa0/7, deux câbles vers le
+// même switch sur Fa0/13 et Fa0/15).
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { analyserErrDisabled, analyserShowIntStatus, analyserSpanningTreeDetail, analyserTableMac } from '../src/cisco/analyse.js';
-import { analyserProtections, commandesProtectionPonts, diagnostiquerPonts } from '../src/cisco/ponts.js';
-import { validerProtectionPonts } from '../src/validation.js';
+import { analyserErrDisabled, analyserShowIntStatus, analyserSpanningTreeDetail } from '../src/cisco/analyse.js';
+import { diagnostiquerBoucles } from '../src/cisco/ponts.js';
 import { creerApp } from '../src/app.js';
 import { lireConfig } from '../src/config.js';
 import { executerSsh } from '../src/ssh/connexion.js';
@@ -59,129 +58,61 @@ test('show spanning-tree detail : racine, rôles, BPDU reçus', () => {
   assert.equal(f6.bpduguard, true);
 });
 
-test('err-disabled et table MAC', () => {
-  const err = analyserErrDisabled('Port      Name               Status       Reason               Err-disabled Vlans\nFa0/7     salle 3            err-disabled bpduguard\nGi0/2                        err-disabled psecure-violation');
-  assert.deepEqual([...err], [['Fa0/7', 'bpduguard'], ['Gi0/2', 'psecure-violation']]);
-  const macs = analyserTableMac('Vlan    Mac Address       Type        Ports\n  10    0050.7966.6800    DYNAMIC     Fa0/1\n  10    0050.7966.6801    DYNAMIC     Fa0/1\n All    0100.0ccc.cccc    STATIC      CPU');
-  assert.equal(macs.get('Fa0/1').length, 2);
-  assert.equal(macs.has('CPU'), false);
-});
-
-test('running-config : protections par port et réglages globaux', () => {
-  const { interfaces, global } = analyserProtections(`spanning-tree mode rapid-pvst
-spanning-tree portfast bpduguard default
-errdisable recovery cause bpduguard
-errdisable recovery interval 120
-!
-interface FastEthernet0/3
- switchport mode access
- switchport port-security maximum 2
- switchport port-security
- storm-control broadcast level 5.00
- storm-control action shutdown
- spanning-tree portfast
- spanning-tree guard root
-!
-interface FastEthernet0/4
- switchport port-security maximum 3
-!
-interface Vlan99
- ip address 172.20.220.11 255.255.0.0`);
-  assert.deepEqual(interfaces.get('Fa0/3'), {
-    mode: 'access', shutdown: false, portfast: true, bpduguard: false, rootguard: true,
-    storm: { niveau: 5, action: 'shutdown' }, portSecurity: { max: 2, violation: 'shutdown' },
-  });
-  assert.equal(interfaces.get('Fa0/4').portSecurity, null); // maximum sans "switchport port-security" : inactif
-  assert.equal(interfaces.has('Vlan99'), false);
-  assert.deepEqual(global, { modeStp: 'rapid-pvst', bpduguardDefaut: true, portfastDefaut: false, recuperation: { causes: ['bpduguard'], intervalle: 120 } });
+test('err-disabled', () => {
+  const err = analyserErrDisabled('Port      Name               Status       Reason               Err-disabled Vlans\nFa0/7     salle 3            err-disabled loopback\nGi0/2                        err-disabled storm-control');
+  assert.deepEqual([...err], [['Fa0/7', 'loopback'], ['Gi0/2', 'storm-control']]);
 });
 
 /** Diagnostic à partir du faux switch, sans SSH. */
 function diagnostic(sw) {
   const lire = (c) => sw.executer(c).sortie;
-  return diagnostiquerPonts({
+  return diagnostiquerBoucles({
     statuts: analyserShowIntStatus(lire('show interfaces status')),
     stp: analyserSpanningTreeDetail(lire('show spanning-tree detail')),
     errDisabled: analyserErrDisabled(lire('show interfaces status err-disabled')),
-    macs: analyserTableMac(lire('show mac address-table dynamic')),
-    protections: analyserProtections(lire('show running-config')),
     interfacesProtegees: ['Fa0/24', 'Gi0/1'],
   });
 }
 
-test('diagnostic : switch pirate devenu racine, hub non géré, liaisons ignorées', () => {
+test('diagnostic : un switch branché ne donne pas d’alerte, deux câbles vers le même switch oui', () => {
   const d = diagnostic(new FauxSwitch());
-  const port = (n) => d.ports.find((p) => p.port === n);
-  assert.equal(port('Fa0/7').niveau, 'pont');
-  assert.ok(port('Fa0/7').raisons.some((r) => r.includes('BPDU')));
-  assert.deepEqual(port('Fa0/7').roles, ['root']);
-  assert.equal(port('Fa0/9').niveau, 'suspect');
-  assert.equal(port('Fa0/9').macs, 4);
-  assert.equal(port('Fa0/1').niveau, 'ok');
-  assert.equal(port('Gi0/1').niveau, 'liaison'); // BPDU du switch voisin : normal
-  assert.equal(port('Fa0/24').niveau, 'liaison');
-  assert.deepEqual(port('Fa0/1').manque, ['bpduguard', 'rootguard', 'portSecurity', 'stormControl']);
-  assert.deepEqual(port('Gi0/1').manque, []);
-  const critique = d.alertes.find((a) => a.niveau === 'critique');
-  assert.match(critique.message, /racine.*Fa0\/7/);
-  assert.equal(d.resume.ponts, 1);
-  assert.equal(d.resume.suspects, 1);
-  assert.equal(d.resume.portsAcces, 24); // 26 ports - Fa0/24 - Gi0/1
+  assert.equal(d.boucles.length, 1);
+  const [b] = d.boucles;
+  assert.equal(b.type, 'double-lien');
+  assert.deepEqual(b.ports, ['Fa0/13', 'Fa0/15']);
+  assert.equal(b.voisin.adresse, 'ac7e.8af9.b800');
+  assert.equal(b.aCouper, 'Fa0/15'); // celui que le spanning-tree bloque déjà
+  assert.equal(d.ports.find((p) => p.port === 'Fa0/7').boucle, false);
+  assert.deepEqual(d.ports.find((p) => p.port === 'Fa0/15').roles, ['alternate']);
+  assert.deepEqual(d.alertes, []);
 });
 
-test('diagnostic : Root Guard bloque le pirate, BPDU Guard et port-security coupent les ports', () => {
+test('diagnostic : le câble en trop coupé, plus de boucle', () => {
   const sw = new FauxSwitch();
-  for (const l of ['configure terminal', 'interface FastEthernet0/7', 'spanning-tree guard root', 'end']) sw.executer(l);
-  let d = diagnostic(sw);
-  assert.equal(d.ports.find((p) => p.port === 'Fa0/7').niveau, 'bloque');
-  assert.match(d.ports.find((p) => p.port === 'Fa0/7').raisons[0], /Root Guard/);
-  assert.equal(d.alertes.filter((a) => a.niveau === 'critique').length, 0); // SW1 redevient racine
-
-  for (const l of commandesProtectionPonts([{ complet: 'FastEthernet0/7' }, { complet: 'FastEthernet0/9' }], { bpduguard: true, portSecurity: 2 })) {
-    assert.doesNotMatch(sw.executer(l).sortie, /Invalid|rejected/, l);
-  }
-  d = diagnostic(sw);
-  assert.equal(d.ports.find((p) => p.port === 'Fa0/7').errDisabled, 'bpduguard');
-  assert.equal(d.ports.find((p) => p.port === 'Fa0/9').errDisabled, 'psecure-violation');
-  assert.equal(d.resume.bloques, 2);
-  assert.equal(d.resume.avec.bpduguard, 2);
+  for (const l of ['configure terminal', 'interface FastEthernet0/15', 'shutdown', 'end']) sw.executer(l);
+  assert.deepEqual(diagnostic(sw).boucles, []);
 });
 
-test('validation des contre-mesures', () => {
-  assert.deepEqual(validerProtectionPonts({ ports: 'acces', bpduguard: true }), { ports: 'acces', bpduguard: true });
-  assert.equal(validerProtectionPonts({ ports: ['fa0/7', 'Fa0/7'], stormControl: 2.5 }).ports.length, 1);
-  assert.deepEqual(validerProtectionPonts({ reactivationAuto: 300 }), { reactivationAuto: 300 });
-  for (const mauvais of [
-    {},
-    { bpduguard: true }, // pas de ports
-    { ports: 'tous', bpduguard: true },
-    { ports: ['Fa0/7'], bpduguard: 'oui' },
-    { ports: ['Fa0/7'], stormControl: 5.001 },
-    { ports: ['Fa0/7'], portSecurity: 999 },
-    { ports: ['Fa0/7\nreload'], bpduguard: true },
-    { reactivationAuto: 5 },
-    { ports: ['Fa0/7'], bpduguard: true, autre: 1 },
-  ]) {
-    assert.throws(() => validerProtectionPonts(mauvais), { name: 'ErreurValidation' }, JSON.stringify(mauvais));
-  }
-});
+test('diagnostic : port relié à un autre port du même switch, port coupé pour boucle', () => {
+  const stp = analyserSpanningTreeDetail(` VLAN0001 is executing the ieee compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 1, address 0011.2233.4400
+  We are the root of the spanning tree
 
-test('commandes des contre-mesures', () => {
-  assert.deepEqual(commandesProtectionPonts([{ complet: 'FastEthernet0/3' }], { bpduguard: true, rootguard: false, stormControl: 5, reactivationAuto: 120 }), [
-    'configure terminal',
-    'interface FastEthernet0/3',
-    'spanning-tree portfast',
-    'spanning-tree bpduguard enable',
-    'no spanning-tree guard root',
-    'storm-control broadcast level 5.00',
-    'storm-control action shutdown',
-    'exit',
-    'errdisable recovery cause bpduguard',
-    'errdisable recovery cause psecure-violation',
-    'errdisable recovery cause storm-control',
-    'errdisable recovery interval 120',
-    'end',
+ Port 5 (FastEthernet0/5) of VLAN0001 is designated forwarding
+   Designated bridge has priority 32769, address 0011.2233.4400
+   BPDU: sent 300, received 300
+
+ Port 6 (FastEthernet0/6) of VLAN0001 is backup blocking
+   Designated bridge has priority 32769, address 0011.2233.4400
+   BPDU: sent 2, received 300
+`);
+  const d = diagnostiquerBoucles({ statuts: [], stp, errDisabled: new Map([['Fa0/9', 'loopback'], ['Fa0/10', 'bpduguard']]), interfacesProtegees: [] });
+  assert.deepEqual(d.boucles.map((b) => [b.type, b.ports, b.aCouper, b.aReactiver]), [
+    ['meme-switch', ['Fa0/6'], 'Fa0/6', null],
+    ['coupe', ['Fa0/9'], null, 'Fa0/9'], // bpduguard (Fa0/10) n'est pas une boucle : ignoré
   ]);
+  // Pas de spanning-tree du tout : rien ne bloquerait une boucle
+  assert.equal(diagnostiquerBoucles({ statuts: [], stp: { vlans: [], ports: [] }, errDisabled: new Map(), interfacesProtegees: [] }).alertes.length, 1);
 });
 
 // ---- Routes de bout en bout ----
@@ -221,42 +152,25 @@ async function appeler(methode, chemin, corps) {
   return { statut: reponse.status, json: await reponse.json() };
 }
 
-test('API : détecter, contrer, réactiver', async () => {
+test('API : détecter, couper le câble en trop, réactiver', async () => {
   let { statut, json } = await appeler('GET', '/ponts');
   assert.equal(statut, 200);
-  assert.equal(json.resume.ponts, 1);
-  assert.equal(json.ports.find((p) => p.port === 'Fa0/7').niveau, 'pont');
+  assert.equal(json.boucles.length, 1);
+  assert.equal(json.boucles[0].aCouper, 'Fa0/15');
 
-  // Les liaisons protégées et les trunks sont refusés
-  assert.equal((await appeler('POST', '/ponts/protection', { ports: ['Fa0/24'], bpduguard: true })).statut, 403);
-  assert.equal((await appeler('POST', '/ponts/protection', { ports: ['Gi0/1'], bpduguard: true })).statut, 403);
+  // Couper le câble en trop : route des interfaces habituelle
+  assert.equal((await appeler('PATCH', '/interfaces', { interface: 'Fa0/15', active: false })).statut, 200);
+  ({ json } = await appeler('GET', '/ponts'));
+  assert.equal(json.boucles.length, 0);
+
+  // Réactiver : refusé sur un port protégé, shutdown / no shutdown sinon
   assert.equal((await appeler('POST', '/ponts/reactiver', { port: 'Gi0/1' })).statut, 403);
-
-  // Tous les ports d'accès : BPDU Guard + Root Guard
-  ({ statut, json } = await appeler('POST', '/ponts/protection', { ports: 'acces', bpduguard: true, rootguard: true, reactivationAuto: 300 }));
-  assert.equal(statut, 200, JSON.stringify(json));
-  assert.equal(json.ports.length, 24);
-  assert.deepEqual(json.ignores, ['Fa0/24', 'Gi0/1']);
-  assert.ok(json.commandes.includes('errdisable recovery interval 300'));
-
-  ({ json } = await appeler('GET', '/ponts'));
-  const f7 = json.ports.find((p) => p.port === 'Fa0/7');
-  assert.equal(f7.niveau, 'bloque');
-  assert.equal(f7.errDisabled, 'bpduguard');
-  assert.equal(json.resume.avec.bpduguard, 24);
-  assert.deepEqual(json.global.recuperation, { causes: ['bpduguard', 'psecure-violation', 'storm-control'], intervalle: 300 });
-  assert.equal(json.alertes.filter((a) => a.niveau === 'critique').length, 0);
-
-  // Réactiver : le pirate est toujours là, BPDU Guard recoupe le port
-  ({ statut, json } = await appeler('POST', '/ponts/reactiver', { port: 'fa0/7' }));
+  ({ statut, json } = await appeler('POST', '/ponts/reactiver', { port: 'fa0/15' }));
   assert.equal(statut, 200);
-  assert.deepEqual(json.commandes, ['configure terminal', 'interface FastEthernet0/7', 'shutdown', 'no shutdown', 'end']);
-  assert.match(json.avertissement, /de nouveau/);
-  // Le pirate débranché : le port reste en service
-  simulateur.sw.intrus.delete('Fa0/7');
-  await appeler('POST', '/ponts/reactiver', { port: 'Fa0/7' });
+  assert.deepEqual(json.commandes, ['configure terminal', 'interface FastEthernet0/15', 'shutdown', 'no shutdown', 'end']);
   ({ json } = await appeler('GET', '/ponts'));
-  assert.equal(json.ports.find((p) => p.port === 'Fa0/7').statut, 'notconnect');
+  assert.equal(json.boucles.length, 1); // le câble est toujours là
+  assert.equal((await appeler('POST', '/ponts/protection', { ports: 'acces', bpduguard: true })).statut, 404);
 });
 
 test('simulateur : deux sessions SSH gardent chacune leur mode (débits + configuration)', async () => {

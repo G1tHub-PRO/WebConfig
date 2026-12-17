@@ -95,13 +95,13 @@
           </form>
         </section>
 
-        <!-- Ponts et boucles : switch pirate, hub, racine du spanning-tree, contre-mesures -->
+        <!-- Ponts et boucles : deux câbles vers le même endroit, câble à couper -->
         <section class="bloc bloc--ponts" data-bloc="ponts" data-titre="Ponts" aria-labelledby="titre-ponts">
           <div class="ponts__entete">
             <h2 class="titre-section" id="titre-ponts">Ponts et boucles</h2>
             <button type="button" class="bouton bouton--petit" id="bouton-scanner">Scanner</button>
           </div>
-          <p class="aide">Un switch ou un hub branché sur une prise murale peut créer une boucle ou prendre la racine du spanning-tree. WebConfig regarde les BPDU reçus, les adresses MAC par port et les ports coupés.</p>
+          <p class="aide">Deux câbles qui mènent au même switch forment une boucle. WebConfig la repère grâce au spanning-tree et montre le câble à couper.</p>
           <div class="ponts" id="ponts" aria-live="polite"></div>
         </section>
 

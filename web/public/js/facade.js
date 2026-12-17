@@ -223,7 +223,7 @@ export function mettreAJour(unite, etat) {
     allumer(bouton.querySelector('.led'), etatLed(port, modeLed));
     bouton.classList.toggle('port--choisi', actif && selection.has(nom));
     bouton.classList.toggle('port--coupe', port?.statut === 'disabled');
-    // Marque "pont" / "suspect" / "bloque" posée par le scan des ponts
+    // Marque "boucle" / "bloque" posée par la recherche des boucles
     const alerte = alertes?.get(nom);
     if (alerte) bouton.dataset.alerte = alerte.niveau;
     else delete bouton.dataset.alerte;
