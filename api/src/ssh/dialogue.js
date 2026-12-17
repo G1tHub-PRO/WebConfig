@@ -70,7 +70,7 @@ function creerLecteur(flux, delaiMs, debug) {
       terminer(null, texte);
     } else if (REGEX_PROMPT_UTILISATEUR.test(texte)) {
       terminer(
-        new ErreurSsh('Le switch est en mode utilisateur (prompt ">") : le compte SSH doit avoir "privilege 15"'),
+        new ErreurSsh('Le switch est en mode utilisateur (prompt ">") : le compte doit avoir "privilege 15"'),
       );
     }
   }

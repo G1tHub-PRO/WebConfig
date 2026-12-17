@@ -1530,22 +1530,6 @@ input[type="range"] { accent-color: var(--attention); }
 .ajout__note { margin: 12px 0 0; font-size: .85rem; color: var(--texte-doux); }
 .ajout__boutons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 /* Panneau de chantier, rayures jaune et noir */
-.en-construction {
-  margin: 6px 0 0;
-  padding: 14px;
-  background: repeating-linear-gradient(-45deg, #f2c200 0 14px, #1b1d20 14px 28px);
-  text-align: center;
-}
-.en-construction span {
-  display: inline-block;
-  padding: 4px 14px;
-  background: #f2c200;
-  color: #111;
-  font-weight: 700;
-  font-size: 1.3rem;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-}
 
 /* ---- VLAN : croix de suppression ---- */
 .bobine__supprimer {
@@ -1778,3 +1762,7 @@ input[type="range"] { accent-color: var(--attention); }
 
 /* Retirer un port de son VLAN (retour au VLAN 1) */
 .retirer-vlan__ligne { margin: -6px 0 0; }
+
+/* Ajout en Telnet : avertissement (pas de chiffrement) */
+.ajout__note--attention { color: var(--attention); }
+.ajout__note code { font-family: var(--mono); font-size: .85em; }

@@ -55,7 +55,7 @@ Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, tou
 | PATCH | `/api/switchs/:nom/interfaces` | Configurer une interface | `interface …`, `switchport …`, `description …`, `shutdown` |
 | POST | `/api/switchs/:nom/sauvegarder` | Sauvegarder la config | `write memory` |
 | GET | `/api/protections` | Ports et VLAN protégés, VLAN de gestion | aucune |
-| POST | `/api/switchs` | Ajouter un switch (`nom`, `ip`, `utilisateur`, `motDePasse`, `description`) : la connexion SSH est testée avant d'enregistrer | `show version` |
+| POST | `/api/switchs` | Ajouter un switch (`nom`, `ip`, `utilisateur`, `motDePasse`, `description`, `protocole` : `"ssh"` par défaut ou `"telnet"`) : la connexion est testée avant d'enregistrer. En Telnet (port `TELNET_PORT`, 23), tout passe **en clair** : à réserver aux switchs sans SSH | `show version` |
 | DELETE | `/api/switchs/:nom` | Retirer un switch de la baie (rien n'est envoyé au switch). Ajouté depuis le web : effacé avec ses identifiants. Venant de `config/switchs.json` : son nom est noté dans `data/switchs-retires.json` (pour le remettre, l'enlever de ce fichier et redémarrer l'API) | aucune |
 | DELETE | `/api/switchs/:nom/vlans/:id` | Supprimer un VLAN | `no vlan <id>` |
 | POST | `/api/switchs/:nom/commandes` | Console : `{ "commandes": "show vlan\nconf t\n..." }`, filtrées (voir plus bas) | celles envoyées |
@@ -65,6 +65,8 @@ Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, tou
 | GET | `/api/switchs/:nom/ponts` | Détecter les **boucles** : deux ports qui reçoivent les BPDU du même switch voisin (deux câbles vers lui), port en rôle backup (relié à un autre port du même switch), port bloqué par le spanning-tree, port coupé pour boucle (err-disabled `loopback` ou `storm-control`). Un switch branché normalement n'est **pas** signalé. Chaque boucle donne le port à couper (`aCouper`, jamais un port protégé) : le couper avec `PATCH /interfaces` et `"active": false` | `show interfaces status`, `show spanning-tree detail`, `show interfaces status err-disabled` |
 | POST | `/api/switchs/:nom/ponts/reactiver` | `{ "port": "Fa0/7" }` : remet en service un port coupé | `shutdown` puis `no shutdown` |
 | PATCH | `/api/switchs/:nom/systeme` | `hostname`, `gestion: { ip, masque }`, `passerelle`, `banniere` | `hostname`, `interface Vlan99` + `ip address`, `ip default-gateway`, `banner motd` |
+
+Le simulateur (`npm run simulateur`) répond aussi en Telnet sur le port 2323 (`TELNET_PORT=2323` dans le `.env` pour l'essayer).
 
 Pour essayer la détection sans matériel, le simulateur a un switch normal sur Fa0/7 (pas d'alerte) et deux câbles vers le même switch sur Fa0/13 et Fa0/15 (boucle : le spanning-tree bloque Fa0/15).
 
@@ -166,7 +168,9 @@ api/
 │   ├── cisco/ponts.js           détection des boucles
 │   ├── switchs-ajoutes.js       switchs ajoutés depuis le web (data/, hors git)
 │   ├── debits.js                débits en temps réel (session SSH gardée ouverte)
+│   ├── session.js               SSH ou Telnet selon le switch
 │   ├── ssh/connexion.js         connexion SSH (ssh2)
+│   ├── telnet/connexion.js      connexion Telnet (négociation, Username/Password)
 │   ├── ssh/dialogue.js          envoi des commandes, attente du prompt
 │   ├── ssh/file-attente.js      une session à la fois par switch
 │   └── middlewares/             clé d'API, gestion des erreurs

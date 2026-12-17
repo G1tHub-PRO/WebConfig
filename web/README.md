@@ -32,7 +32,7 @@ La page est **la baie réseau vue de face** :
 | Supprimer un VLAN | la croix à droite de la bobine, **maintenue** (absente sur les VLAN protégés) |
 | Modifier la config du switch | le port **CONSOLE**, onglets **Éditer** (la running-config, seules les lignes changées partent), **Commandes** (console IOS, commandes dangereuses bloquées) et **Réglages** (nom, IP de gestion, passerelle, bannière) |
 | Trouver une boucle (deux câbles vers le même switch) | le bloc **Ponts et boucles** : une étiquette par boucle avec les ports concernés et un bouton **maintenu** pour couper le câble en trop (ou réactiver un port coupé par le switch). Un switch branché normalement n'est pas signalé. Sur la façade, le numéro des ports en boucle est marqué en jaune |
-| Ajouter un switch | l'**emplacement vide** sous les switchs : IP, utilisateur et mot de passe SSH (onglet Telnet : en construction) |
+| Ajouter un switch | l'**emplacement vide** sous les switchs : IP, utilisateur et mot de passe ; onglet **SSH** ou **Telnet** (pour un switch sans SSH : tout passe en clair, voir l'avertissement) |
 | Retirer un switch de la baie | sa fiche (clic sur son étiquette) : bouton **maintenu**, puis **confirmation** dans une fenêtre (Entrée = Annuler) |
 | Voir les switchs qui ne répondent pas | le bouton orange « N switchs inaccessibles » (ils sont cachés sinon) |
 | Changer de thème | Sombre / Clair / Système en haut à droite |
