@@ -1,0 +1,40 @@
+@startuml cr-sequence-requete
+!include _style.iuml
+title Trajet complet d'une requête : régler le port Fa0/5 dans le VLAN 10
+autonumber
+
+actor "Utilisateur" as u
+participant "Navigateur\n(app.js, api.js)" as nav
+participant "Apache :80" as apache
+participant "Serveur web\n:8080" as web
+participant "Serveur API\n:3000" as api
+participant "File d'attente + SSH\n(ssh2, dialogue.js)" as file
+participant "SW1\n(IOS)" as sw
+
+u -> nav : choisit Fa0/5, VLAN 10,\nclique "Appliquer"
+nav -> apache : PATCH /api/switchs/SW1/interfaces\n{interface:"Fa0/5", mode:"access", vlan:10}
+apache -> web : même requête (ProxyPass)
+web -> web : route dans la liste blanche ?\nsinon 404
+web -> api : PATCH /api/switchs/SW1/interfaces\n(+ X-API-Key si activée)
+api -> api : auth.js puis validation.js\n(port connu ? VLAN 1-4094 ?\nport/VLAN protégés -> 403)
+api -> api : commandes.js : JSON -> lignes IOS
+api -> file : executer(SW1, commandes)
+file -> sw : connexion SSH (ssh2, user api-admin)
+sw --> file : bannière + prompt "SW1#"
+file -> sw : terminal length 0
+loop pour chaque ligne
+  file -> sw : configure terminal / interface Fa0/5 /\nswitchport mode access / switchport access vlan 10 / end
+  sw --> file : écho + sortie + prompt
+  alt sortie "% Invalid input..."
+    file -> sw : end
+    file --> api : ErreurCisco (422)
+  end
+end
+file -> sw : exit (session fermée)
+file --> api : [{commande, sortie}, ...]
+api --> web : 200 {interface, commandes, sauvegarde:false}
+web --> apache : réponse JSON telle quelle
+apache --> nav : 200
+nav -> nav : journal syslog, compteur "non sauvé" +1,\nrelecture des ports (GET /ports)
+nav --> u : cordon de Fa0/5 à la couleur du VLAN 10
+@enduml

@@ -12,6 +12,8 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 
 ## Sommaire
 
+> Compte rendu technique complet (communication entre les programmes, fonctionnement de chaque fonctionnalité) : **[docs/compte-rendu-technique.md](docs/compte-rendu-technique.md)**.
+
 - [Architecture](#architecture)
 - [Plan d'adressage](#plan-dadressage)
 - [Cas d'utilisation](#cas-dutilisation)
@@ -153,6 +155,7 @@ Mode d'emploi : [web/README.md](web/README.md). Installation sur le serveur, der
 |---|---|
 | [`api/`](api/) | Serveur API Node.js, simulateur de switch et tests |
 | [`config/`](config/) | Configuration de base à coller sur les switchs |
+| [`docs/compte-rendu-technique.md`](docs/compte-rendu-technique.md) | Compte rendu technique : fonctionnement et communication des programmes |
 | [`docs/installation-linux.md`](docs/installation-linux.md) | Guide d'installation du serveur API sur Linux |
 | [`docs/diagrams/`](docs/diagrams/) | Sources des diagrammes UML (PlantUML) |
 | [`docs/images/`](docs/images/) | Diagrammes générés (PNG) |

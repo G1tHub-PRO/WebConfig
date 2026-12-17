@@ -1,0 +1,31 @@
+@startuml cr-sequence-debits
+!include _style.iuml
+title Débits en temps réel : flux Server-Sent Events, lecture toutes les 2 s
+
+participant "Navigateur\n(EventSource)" as nav
+participant "Apache\n(flushpackets=on)" as apache
+participant "Serveur web\n(relayerFlux)" as web
+participant "Serveur API\n(debits.js)" as api
+participant "SW1" as sw
+
+nav -> apache : GET /api/switchs/SW1/debits
+apache -> web
+web -> api : GET (Accept: text/event-stream)
+api -> api : abonner(SW1)\n1er abonné -> démarrer
+api -> sw : ouvre UNE session SSH\n(gardée ouverte)
+loop toutes les ~2 s (DEBITS_PERIODE_MS)
+  api -> sw : show interfaces counters
+  sw --> api : octets entrants / sortants par port
+  api -> api : débit = (octets - octets avant) x 8 / secondes
+  api --> web : event: debits\ndata: {ports:{"Fa0/5":{entreeBps, sortieBps}}}
+  web --> apache : morceau relayé tel quel
+  apache --> nav : morceau
+  nav -> nav : LED STAT clignotent selon l'utilisation,\ncourbe des 60 dernières mesures (~2 min)
+end
+note over api : toutes les 15 s : ligne ": ok"\npour garder la connexion ouverte
+nav -> nav : onglet caché ou autre switch choisi
+nav -> web : fermeture du flux
+web -> api : abort()
+api -> api : dernier abonné parti\n-> attente 10 s
+api -> sw : exit (session fermée)
+@enduml

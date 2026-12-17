@@ -1,0 +1,47 @@
+@startuml cr-couches-api
+!include _style.iuml
+title Serveur API : chemin d'une requête à travers les modules (api/src/)
+
+rectangle "Entrée HTTP" {
+  component "server.js\n(démarrage)" as server
+  component "config.js\n(.env, switchs.json,\nswitchs ajoutés/retirés)" as config
+  component "app.js\n(Express, journal)" as app
+  component "middlewares/auth.js\n(X-API-Key facultative)" as auth
+  component "routes/switchs.js\n(une fonction par route)" as routes
+  component "middlewares/erreurs.js\n(erreur -> code HTTP + JSON)" as err
+}
+
+rectangle "Contrôle" {
+  component "validation.js\n(listes blanches,\nports, VLAN, IP)" as valid
+  component "cisco/filtre.js\n(console : commandes\ndangereuses bloquées)" as filtre
+  component "cisco/difference.js\n(édition running-config :\nlignes changées)" as diff
+}
+
+rectangle "Traduction IOS" {
+  component "cisco/commandes.js\n(JSON -> commandes IOS)" as cmd
+  component "cisco/analyse.js\n(sorties show -> JSON)" as analyse
+}
+
+rectangle "Transport SSH" {
+  component "ssh/file-attente.js\n(1 requête à la fois\npar switch)" as file
+  component "ssh/connexion.js\n(ssh2, algos anciens IOS)" as conn
+  component "ssh/dialogue.js\n(attente du prompt,\nerreurs % Invalid)" as dial
+  component "debits.js\n(session gardée ouverte,\ncompteurs toutes les 2 s)" as debits
+}
+
+server --> config
+server --> app
+app --> auth
+app --> routes
+app --> err
+routes --> valid
+routes --> filtre
+routes --> diff
+routes --> cmd
+routes --> analyse
+routes --> file
+routes --> debits
+file --> conn
+debits --> conn
+conn --> dial
+@enduml

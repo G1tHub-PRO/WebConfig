@@ -1,0 +1,35 @@
+@startuml cr-sequence-ajout-switch
+!include _style.iuml
+title Ajouter / retirer un switch depuis l'interface web
+
+actor "Utilisateur" as u
+participant "Navigateur" as nav
+participant "Serveur API\n(routes/switchs.js)" as api
+database "data/switchs-ajoutes.json\n(droits 600, hors git)" as fich
+database "data/switchs-retires.json" as retires
+participant "Nouveau switch" as sw
+
+== Ajout ==
+u -> nav : emplacement vide de la baie :\nnom, IP, utilisateur, mot de passe SSH
+nav -> api : POST /api/switchs
+api -> api : validation (nom, IP, nom et IP pas déjà pris)
+api -> sw : SSH : show version (test de connexion)
+alt connexion impossible
+  api --> nav : 502 / 504 : rien n'est enregistré
+else le switch répond
+  api -> fich : écriture atomique (fichier temporaire puis rename)
+  api --> nav : 201 {nom, ip, modele} (jamais le mot de passe)
+  nav -> nav : nouvelle unité dans la baie
+end
+
+== Retrait (maintenir 1,2 s puis confirmer) ==
+u -> nav : Retirer SW3
+nav -> api : DELETE /api/switchs/SW3
+alt switch ajouté depuis le web
+  api -> fich : effacé avec ses identifiants
+else switch de config/switchs.json
+  api -> retires : nom ajouté\n(switchs.json du dépôt non modifié)
+end
+api --> nav : {retire:true}
+note right of api : rien n'est envoyé au switch :\nWebConfig arrête seulement de le gérer
+@enduml

@@ -1,0 +1,36 @@
+@startuml cr-sequence-demarrage-page
+!include _style.iuml
+title Ouverture de la page : construction de la baie
+
+participant "Navigateur\n(app.js)" as nav
+participant "Serveur web" as web
+participant "Serveur API" as api
+participant "Switchs" as sw
+
+nav -> nav : theme-initial.js : thème (localStorage)\navant l'affichage
+nav -> web : GET /preferences/couleurs-vlan
+web --> nav : {"10":"#3fa7d6", ...}
+nav -> api : GET /api/protections (via le serveur web)
+api --> nav : ports et VLAN protégés (grisés)
+nav -> api : GET /api/switchs
+api --> nav : [{nom, ip, description}]  (sans SSH)
+nav -> nav : une unité vide par switch\n+ emplacement "Ajouter un switch"
+par pour chaque switch, en parallèle
+  nav -> api : GET /infos
+  api -> sw : show version, show ip int brief, show vlan brief
+  alt réponse
+    api --> nav : modèle, IOS, VLAN
+    nav -> api : GET /ports
+    api -> sw : show interfaces status, show interfaces
+    api --> nav : ports -> façade dessinée (bon nombre de ports)
+  else pas de réponse SSH
+    api --> nav : 502 / 504
+    nav -> nav : unité cachée,\nbouton "N inaccessibles"
+  end
+end
+nav -> nav : 1er switch qui répond = switch choisi\n-> flux des débits ouvert
+nav -> nav : 1re visite : tuto pas à pas
+loop toutes les 30 s (onglet visible)
+  nav -> api : GET /ports du switch choisi
+end
+@enduml

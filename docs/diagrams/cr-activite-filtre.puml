@@ -1,0 +1,39 @@
+@startuml cr-activite-filtre
+!include _style.iuml
+title Console, onglet "Commandes" : filtre ligne par ligne (cisco/filtre.js)
+
+start
+:Lignes tapées (60 max, 240 caractères max);
+while (ligne suivante ?) is (oui)
+  if (caractère invisible, accent ou "?") then (oui)
+    #FFDDDD:Refus 400 : RIEN n'est envoyé;
+    stop
+  endif
+  if (mode exec (SW1#)) then (oui)
+    if (show / ping / traceroute) then (oui)
+      :ligne acceptée;
+    elseif (configure terminal) then (oui)
+      :passe en mode config;
+    else (autre)
+      #FFDDDD:Refus 403 (ex. reload, copy, write...);
+      stop
+    endif
+  else (mode config)
+    if (mot-clé interdit ?\nusername, enable, line, crypto,\nvtp, boot, alias, ip ssh...) then (oui)
+      #FFDDDD:Refus 403 avec la raison;
+      stop
+    elseif (port protégé Fa0/24, Gi0/1\nou VLAN protégé 1, 99 ?) then (oui)
+      #FFDDDD:Refus 403;
+      stop
+    else (non)
+      :ligne acceptée;
+    endif
+  endif
+endwhile (fin)
+if (encore en mode config) then (oui)
+  :ajoute "end";
+endif
+:Envoi au switch par SSH;
+note right : les abréviations IOS sont reconnues :\n"rel" = reload, "int" = interface
+stop
+@enduml

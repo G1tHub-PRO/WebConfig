@@ -1,0 +1,31 @@
+@startuml cr-sequence-edition-config
+!include _style.iuml
+title Console, onglet "Éditer" : seules les lignes changées sont envoyées
+
+actor "Utilisateur" as u
+participant "Navigateur\n(console.js)" as nav
+participant "Serveur API" as api
+participant "difference.js\n+ filtre.js" as diff
+participant "SW1" as sw
+
+u -> nav : ouvre le port CONSOLE
+nav -> api : GET /config
+api -> sw : show running-config
+sw --> api : texte
+api --> nav : {config}  (gardée comme "ancienne")
+u -> nav : modifie le texte
+nav -> api : POST /config/apercu {ancienne, nouvelle}
+api -> diff : compare bloc par bloc
+diff --> api : lignes à envoyer (avec "no" si ligne retirée)
+api --> nav : aperçu des lignes (rien n'est envoyé)
+u -> nav : confirme l'envoi
+nav -> api : POST /config {ancienne, nouvelle}
+api -> diff : différence + filtre des commandes\n(reload, username, line... refusés -> 403)
+api -> sw : show running-config (relecture)
+alt la config a changé depuis la lecture
+  api --> nav : 409 Conflit : relire et refaire
+else identique
+  api -> sw : configure terminal + lignes changées + end
+  api --> nav : {envoye:true, sauvegarde:false}
+end
+@enduml

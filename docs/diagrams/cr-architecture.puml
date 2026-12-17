@@ -1,0 +1,28 @@
+@startuml cr-architecture
+!include _style.iuml
+title Architecture réelle de WebConfig (réseau 172.20.0.0/16)
+left to right direction
+
+node "Poste client" as pc {
+  component "Navigateur\n(HTML/CSS/JS sans framework)" as nav
+}
+
+node "Serveur LAMP — 172.20.220.10" as srv {
+  component "Apache\n:80 (reverse proxy)" as apache
+  component "Serveur web Node.js\n127.0.0.1:8080\n(web/)" as web
+  component "Serveur API Node.js\n:3000\n(api/)" as api
+  file "web/data/\npreferences.json" as prefs
+  file "api/.env\n+ config/switchs.json\n+ data/switchs-ajoutes.json" as conf
+}
+
+node "SW1 — 2960 Plus\n172.20.220.11 (VLAN 99)" as sw1
+node "SW2 — 2960 Plus\n172.20.220.12 (VLAN 99)" as sw2
+
+nav --> apache : HTTP\n(pages + /api/...)
+apache --> web : HTTP\nProxyPass /
+web --> api : HTTP / JSON\nliste blanche des routes\n(+ X-API-Key si activée)
+web ..> prefs : couleurs VLAN
+api ..> conf : switchs + identifiants SSH
+api --> sw1 : SSH v2 (port 22)\nlib ssh2
+api --> sw2 : SSH v2 (port 22)
+@enduml
