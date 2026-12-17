@@ -61,6 +61,7 @@ Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, tou
 | POST | `/api/switchs/:nom/commandes` | Console : `{ "commandes": "show vlan\nconf t\n..." }`, filtrées (voir plus bas) | celles envoyées |
 | POST | `/api/switchs/:nom/config/apercu` | Édition de la running-config : `{ ancienne, nouvelle }` → lignes qui seraient envoyées | aucune |
 | POST | `/api/switchs/:nom/config` | Édition de la running-config : envoie **seulement les lignes changées** (409 si la config a changé depuis sa lecture) | lignes changées |
+| GET | `/api/switchs/:nom/debits` | Débits **en temps réel** : flux Server-Sent Events, un message toutes les `DEBITS_PERIODE_MS` (2 s), calculé sur les compteurs d'octets. Une session SSH reste ouverte par switch tant qu'une page le regarde | `show interfaces counters` |
 | PATCH | `/api/switchs/:nom/systeme` | `hostname`, `gestion: { ip, masque }`, `passerelle`, `banniere` | `hostname`, `interface Vlan99` + `ip address`, `ip default-gateway`, `banner motd` |
 
 Les modifications ne sont **pas sauvegardées automatiquement** : appeler `/sauvegarder` pour qu'elles survivent à un redémarrage du switch.
@@ -159,6 +160,7 @@ api/
 │   ├── cisco/filtre.js          filtre des commandes de la console
 │   ├── cisco/difference.js      lignes changées entre deux running-config
 │   ├── switchs-ajoutes.js       switchs ajoutés depuis le web (data/, hors git)
+│   ├── debits.js                débits en temps réel (session SSH gardée ouverte)
 │   ├── ssh/connexion.js         connexion SSH (ssh2)
 │   ├── ssh/dialogue.js          envoi des commandes, attente du prompt
 │   ├── ssh/file-attente.js      une session à la fois par switch

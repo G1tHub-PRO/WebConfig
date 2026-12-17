@@ -19,7 +19,7 @@ La page est **la baie réseau vue de face** :
 | Je veux… | Je clique sur… |
 |---|---|
 | Voir les infos du switch (modèle, IOS, n° de série, uptime) | l'étiquette avec le nom du switch (`SW1`) |
-| Voir l'état, la vitesse, le débit et les erreurs d'un port | le port |
+| Voir l'état, la vitesse, le débit et les erreurs d'un port | le port (débits entrant et sortant **en direct**, mis à jour toutes les 2 s, avec la trace des 2 dernières minutes) |
 | Changer le VLAN, le mode, la description ou faire un `shutdown` | le port, puis « Régler le port » |
 | Créer un VLAN | « Nouveau VLAN » à droite |
 | Voir la configuration (`show running-config`) | le port **CONSOLE** (les lignes `interface …` sont cliquables) |

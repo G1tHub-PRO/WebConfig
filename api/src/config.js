@@ -86,6 +86,8 @@ export function lireConfig(env = process.env) {
     vlanProteges: liste(env.VLAN_PROTEGES ?? '1,99').map(Number),
     // VLAN dont l'interface porte l'IP de gestion du switch (onglet Réglages)
     vlanGestion: Number(env.VLAN_GESTION ?? 99),
+    // Débits en temps réel : intervalle entre deux lectures des compteurs (ms)
+    periodeDebitsMs: Math.max(1000, Number(env.DEBITS_PERIODE_MS ?? 2000)),
     switchs,
     fichierSwitchsAjoutes,
   };

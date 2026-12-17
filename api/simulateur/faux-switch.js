@@ -21,6 +21,7 @@ export class FauxSwitch {
     this.vlanCourant = null;
     this.journal = []; // toutes les commandes reçues (utile dans les tests)
     this.passerelle = '172.20.1.1';
+    this.debut = Date.now(); // les compteurs d'octets avancent avec le temps
     this.masque = '255.255.0.0';
     this.banniere = null;
   }
@@ -66,6 +67,7 @@ export class FauxSwitch {
     if (cmd === 'show ip interface brief') return sorties.showIpIntBrief(this.ip);
     if (cmd === 'show vlan brief') return sorties.showVlanBrief(this.vlans, this.vlanDesPorts);
     if (cmd === 'show running-config') return this.runningConfig();
+    if (cmd === 'show interfaces counters') return this.compteurs();
     if (cmd === 'show interfaces status') return sorties.showIntStatus(this.vlanDesPorts, this.descriptions);
     if (cmd === 'show interfaces') return this.tousLesPorts().map((p) => this.blocInterface(p)).join('\n');
 
@@ -184,6 +186,33 @@ export class FauxSwitch {
     const ports = [];
     for (let i = 1; i <= 24; i++) ports.push(`FastEthernet0/${i}`);
     return [...ports, 'GigabitEthernet0/1', 'GigabitEthernet0/2'];
+  }
+
+  /**
+   * Octets reçus / envoyés depuis le démarrage. Le débit des ports reliés
+   * varie doucement (vagues + un peu de hasard) pour voir bouger l'affichage.
+   */
+  compteurs() {
+    const t = (Date.now() - this.debut) / 1000;
+    const lignes = { entree: [], sortie: [] };
+    for (const nomComplet of this.tousLesPorts()) {
+      const court = nomComplet.replace('FastEthernet', 'Fa').replace('GigabitEthernet', 'Gi');
+      const actif = ['Fa0/1', 'Fa0/24', 'Gi0/1'].includes(court) && !this.ports.get(court)?.shutdown;
+      const base = court.startsWith('Gi') ? 4e6 : 900e3; // bits/s moyens
+      // intégrale de base * (1 + 0,6 sin(t/7)) : octets cumulés, plus du bruit
+      const octets = (facteur) => actif
+        ? Math.floor((base * facteur * (t + 4.2 * (1 - Math.cos(t / 7)))) / 8 + Math.random() * 20000) + 389451209
+        : 0;
+      lignes.entree.push(`${court.padEnd(14)} ${String(octets(1)).padStart(10)}        1236519           8120          10234 `);
+      lignes.sortie.push(`${court.padEnd(14)} ${String(octets(0.4)).padStart(10)}         987654           2048            512 `);
+    }
+    return [
+      'Port            InOctets    InUcastPkts    InMcastPkts    InBcastPkts ',
+      ...lignes.entree,
+      '',
+      'Port           OutOctets   OutUcastPkts   OutMcastPkts   OutBcastPkts ',
+      ...lignes.sortie,
+    ].join('\n');
   }
 
   blocInterface(nomComplet) {

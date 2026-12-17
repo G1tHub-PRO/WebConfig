@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { el } from './dom.js';
 import { chargerCouleurs, couleurParDefaut, couleurVlan, enregistrerCouleur, texteSur } from './couleurs.js';
 import { creerUnite, dessinerCordons, mettreAJour } from './facade.js';
-import { fichePlusieurs, fichePort, ficheSwitch } from './fiche.js';
+import { fichePlusieurs, fichePort, ficheSwitch, majDebits } from './fiche.js';
 import { MODES } from './leds.js';
 import * as journal from './journal.js';
 import { maintenirPourConfirmer } from './interactions.js';
@@ -17,6 +17,7 @@ import { choisirCouleur } from './roue.js';
 import { creerConsole } from './console.js';
 
 const RELECTURE_MS = 30_000; // relecture automatique des ports du switch choisi
+const POINTS_HISTORIQUE = 60; // trace des débits : 60 lectures (~2 min à 2 s)
 let recherche = null; // recherche de port (branchée au démarrage)
 let ouvrirConsole = () => {}; // fenêtre CONSOLE (créée au démarrage)
 
@@ -118,7 +119,9 @@ async function chargerInfos(nom) {
 
 async function chargerPorts(nom) {
   const { ports } = await avecSsh(nom, () => api.ports(nom));
-  donneesDe(nom).ports = new Map(ports.map((p) => [p.port, p]));
+  const d = donneesDe(nom);
+  d.ports = new Map(ports.map((p) => [p.port, p]));
+  appliquerDirect(d);
   afficher();
 }
 
@@ -354,7 +357,7 @@ function afficher() {
   const choisis = [...etat.selection].map((nomPort) => d?.ports?.get(nomPort)).filter(Boolean);
   const enLecture = d ? d.occupe > 0 : false;
   const cle = choisis.length
-    ? `ports:${sw.nom}:${JSON.stringify(choisis)}:${JSON.stringify(d.infos?.vlans?.map((v) => v.id))}`
+    ? `ports:${sw.nom}:${JSON.stringify(choisis.map(sansDebits))}:${JSON.stringify(d.infos?.vlans?.map((v) => v.id))}`
     : `sw:${sw?.nom}:${!!d?.infos}:${!!d?.ports}:${enLecture && !d?.infos}:${etat.switchs.length}:${etat.switchs.filter((x) => donneesDe(x.nom).accessible !== undefined).length}`;
   // On ne redessine la fiche que si son contenu change (sinon on perdrait la saisie en cours)
   if (fiche.dataset.cle !== cle) {
@@ -394,8 +397,77 @@ function afficher() {
     }
   }
 
+  if (d?.direct && fiche.dataset.cle === cle && fiche.dataset.dessinee !== cle) {
+    fiche.dataset.dessinee = cle;
+    majDebits(fiche, (port) => d.direct.ports[port], (port, sens) => d.historique?.get(port)?.[sens] ?? []);
+  }
+  suivreDebits();
   afficherBobines(d);
   recherche?.filtrer(); // garde les ports trouvés à jour après une relecture
+}
+
+/** Port sans ses champs de débit : ils changent toutes les 2 s sans qu'il faille redessiner la fiche. */
+function sansDebits({ debitEntreeBps, debitSortieBps, utilisationEntreePct, utilisationSortiePct, ...reste }) {
+  return reste;
+}
+
+// ------------------------------------------------------------------------
+// Débits en temps réel (flux Server-Sent Events de l'API)
+// ------------------------------------------------------------------------
+
+let flux = null; // { nom, source }
+
+/** Ouvre le flux du switch choisi, le ferme quand l'onglet est caché ou qu'on change de switch. */
+function suivreDebits() {
+  const nom = !document.hidden && etat.actif && donneesDe(etat.actif).accessible ? etat.actif : null;
+  if (flux?.nom === nom) return;
+  flux?.source.close();
+  flux = null;
+  $('fiche').dataset.direct = '';
+  if (!nom) return;
+  const source = new EventSource(`api/switchs/${encodeURIComponent(nom)}/debits`);
+  flux = { nom, source };
+  source.addEventListener('debits', (e) => recevoirDebits(nom, JSON.parse(e.data)));
+  source.addEventListener('erreur', () => ($('fiche').dataset.direct = 'pause'));
+  source.addEventListener('error', () => ($('fiche').dataset.direct = 'pause'));
+}
+
+function recevoirDebits(nom, { ports }) {
+  const d = donneesDe(nom);
+  d.direct = { quand: Date.now(), ports };
+  d.historique ??= new Map();
+  for (const [port, v] of Object.entries(ports)) {
+    const h = d.historique.get(port) ?? { entree: [], sortie: [] };
+    h.entree.push(v.entreeBps ?? 0);
+    h.sortie.push(v.sortieBps ?? 0);
+    if (h.entree.length > POINTS_HISTORIQUE) h.entree.shift(), h.sortie.shift();
+    d.historique.set(port, h);
+  }
+  appliquerDirect(d);
+  if (nom !== etat.actif) return;
+  $('fiche').dataset.direct = 'actif';
+  afficher(); // LED de port : leur clignotement suit le débit
+  majDebits(
+    $('fiche'),
+    (port) => ports[port],
+    (port, sens) => d.historique.get(port)?.[sens] ?? [],
+  );
+}
+
+/** Recopie les débits temps réel dans les ports (pour les LED, la recherche, les fiches suivantes). */
+function appliquerDirect(d) {
+  if (!d.ports || !d.direct || Date.now() - d.direct.quand > 10_000) return;
+  for (const [nomPort, v] of Object.entries(d.direct.ports)) {
+    const p = d.ports.get(nomPort);
+    if (!p) continue;
+    const pct = (bps) => (bps === null || !p.bandePassanteKbps ? null : Math.round((bps * 10) / p.bandePassanteKbps) / 100);
+    Object.assign(p, {
+      debitEntreeBps: v.entreeBps,
+      debitSortieBps: v.sortieBps,
+      utilisationEntreePct: pct(v.entreeBps),
+      utilisationSortiePct: pct(v.sortieBps),
+    });
+  }
 }
 
 /** Les VLAN du switch choisi, chacun avec sa couleur de cordon. */
@@ -592,6 +664,9 @@ async function demarrer() {
     switchs: () => etat.switchs.map((sw) => ({ nom: sw.nom, ports: donneesDe(sw.nom).ports })),
     choisir: (nomSwitch, nomPort) => actions.choisirPort(nomSwitch, nomPort),
   });
+
+  // Onglet caché : on coupe le flux des débits (la session SSH se ferme côté API)
+  document.addEventListener('visibilitychange', suivreDebits);
 
   // Relecture régulière des ports du switch choisi (si l'onglet est visible)
   setInterval(() => {

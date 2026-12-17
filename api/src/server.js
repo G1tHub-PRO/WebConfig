@@ -4,7 +4,8 @@
 import 'dotenv/config';
 import { creerApp } from './app.js';
 import { lireConfig } from './config.js';
-import { executerSsh } from './ssh/connexion.js';
+import { executerSsh, ouvrirSessionSsh } from './ssh/connexion.js';
+import { creerSurveillanceDebits } from './debits.js';
 import { avecFileAttente } from './ssh/file-attente.js';
 
 let config;
@@ -19,7 +20,13 @@ try {
 // Connexion SSH réelle, une requête à la fois par switch
 const executer = avecFileAttente((sw, commandes) => executerSsh(sw, commandes, config.ssh));
 
-creerApp(config, executer).listen(config.port, config.hote, () => {
+// Débits en temps réel : une session SSH gardée ouverte par switch regardé
+const surveillance = creerSurveillanceDebits({
+  ouvrirSession: (sw) => ouvrirSessionSsh(sw, config.ssh),
+  periodeMs: config.periodeDebitsMs,
+});
+
+creerApp(config, executer, surveillance).listen(config.port, config.hote, () => {
   console.log(`Serveur API WebConfig en écoute sur http://${config.hote}:${config.port}`);
   if (!config.cleApi) console.log('Clé d\'API désactivée (API_KEY vide) : aucune authentification sur l\'API');
   console.log(`Switchs gérés : ${config.switchs.map((s) => `${s.nom} (${s.ip})`).join(', ')}`);

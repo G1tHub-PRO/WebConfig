@@ -17,6 +17,7 @@
 //   POST   /api/switchs/:nom/config/apercu    édition de la running-config : lignes qui seront envoyées
 //   POST   /api/switchs/:nom/config           édition de la running-config : envoi des lignes changées
 //   PATCH  /api/switchs/:nom/systeme          hostname, IP de gestion, passerelle, bannière
+//   GET    /api/switchs/:nom/debits           débits en temps réel (flux Server-Sent Events)
 
 import { Router } from 'express';
 import { ErreurConflit, ErreurDelai, ErreurInterdit, ErreurIntrouvable, ErreurSsh, ErreurValidation } from '../erreurs.js';
@@ -51,7 +52,7 @@ import {
  * @param {object} config     résultat de lireConfig()
  * @param {Function} executer  executer(sw, commandes) -> [{ commande, sortie }]
  */
-export function routesSwitchs(config, executer) {
+export function routesSwitchs(config, executer, surveillance) {
   const routeur = Router();
 
   // Retrouve le switch demandé dans l'URL, sinon 404
@@ -258,6 +259,29 @@ export function routesSwitchs(config, executer) {
       }
     }
     res.json({ switch: sw.nom, commandes, sauvegarde: false, avertissement });
+  });
+
+  // ---- Débits en temps réel : flux Server-Sent Events ----
+  // La page reçoit un message "debits" toutes les ~2 s tant qu'elle reste ouverte.
+  routeur.get('/:nom/debits', (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    if (!surveillance) throw new ErreurIntrouvable('Débits en temps réel non disponibles');
+    res.set({
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform', // pas de compression ni de mise en cache par un proxy
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+    res.write('retry: 5000\n\n'); // le navigateur se reconnecte seul après 5 s en cas de coupure
+    const desabonner = surveillance.abonner(sw, (evenement) => {
+      res.write(`event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`);
+    });
+    // Ligne vide régulière : garde la connexion ouverte à travers Apache
+    const battement = setInterval(() => res.write(': ok\n\n'), 15_000);
+    req.on('close', () => {
+      clearInterval(battement);
+      desabonner();
+    });
   });
 
   // ---- Sauvegarder (running-config -> startup-config) ----

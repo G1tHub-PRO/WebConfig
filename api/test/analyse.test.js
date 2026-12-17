@@ -65,3 +65,18 @@ test('show interfaces : débit, % d\'utilisation, erreurs', () => {
   assert.equal(ports[2].port, 'Gi0/1');
   assert.equal(ports[2].bandePassanteKbps, 1000000);
 });
+
+test('show interfaces counters : octets par port, deux tableaux', async () => {
+  const { analyserShowIntCounters } = await import('../src/cisco/analyse.js');
+  const sortie = `
+Port            InOctets    InUcastPkts    InMcastPkts    InBcastPkts
+Fa0/1          389451209        1236519           8120          10234
+Gi1/0/2                0              0              0              0
+
+Port           OutOctets   OutUcastPkts   OutMcastPkts   OutBcastPkts
+Fa0/1          123456789         987654           2048            512
+Gi1/0/2              100              1              0              0`;
+  const ports = analyserShowIntCounters(sortie);
+  assert.deepEqual(ports.get('Fa0/1'), { entree: 389451209, sortie: 123456789 });
+  assert.deepEqual(ports.get('Gi1/0/2'), { entree: 0, sortie: 100 });
+});

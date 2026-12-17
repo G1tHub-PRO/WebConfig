@@ -114,15 +114,14 @@ function nettoyerSortie(brut, commande) {
 }
 
 /**
- * Envoie les commandes une par une et renvoie leurs sorties.
- * S'arrête à la première erreur IOS (et revient en mode privilégié avec "end").
+ * Prépare une session : attend le premier prompt et désactive la pagination.
+ * Renvoie { envoyer(commandes) }, utilisable plusieurs fois sur le même flux
+ * (session SSH gardée ouverte pour les débits en temps réel).
  *
  * @param {import('node:stream').Duplex} flux  flux "shell" ouvert sur le switch
- * @param {string[]} commandes
  * @param {{ delaiMs?: number, debug?: boolean }} options  debug : affiche ce que le switch envoie
- * @returns {Promise<{ commande: string, sortie: string }[]>}
  */
-export async function dialoguer(flux, commandes, { delaiMs = 15000, debug = false } = {}) {
+export async function ouvrirDialogue(flux, { delaiMs = 15000, debug = false } = {}) {
   const lecteur = creerLecteur(flux, delaiMs, debug);
 
   // 1. Attendre le premier prompt (après la bannière).
@@ -139,23 +138,41 @@ export async function dialoguer(flux, commandes, { delaiMs = 15000, debug = fals
   flux.write('terminal length 0\n');
   await lecteur.attendrePrompt('terminal length 0');
 
-  // 3. Envoyer les commandes
-  const resultats = [];
-  for (const commande of commandes) {
-    flux.write(`${commande}\n`);
-    const sortie = nettoyerSortie(await lecteur.attendrePrompt(commande), commande);
+  /**
+   * Envoie les commandes une par une et renvoie leurs sorties.
+   * S'arrête à la première erreur IOS (et revient en mode privilégié avec "end").
+   * @returns {Promise<{ commande: string, sortie: string }[]>}
+   */
+  async function envoyer(commandes) {
+    const resultats = [];
+    for (const commande of commandes) {
+      flux.write(`${commande}\n`);
+      const sortie = nettoyerSortie(await lecteur.attendrePrompt(commande), commande);
 
-    if (REGEX_ERREUR_IOS.test(sortie)) {
-      // On quitte le mode configuration pour laisser le switch propre
-      flux.write('end\n');
-      await lecteur.attendrePrompt('end').catch(() => {});
-      throw new ErreurCisco(`Le switch a refusé la commande "${commande}"`, {
-        commande,
-        sortie,
-        commandesReussies: resultats.map((r) => r.commande),
-      });
+      if (REGEX_ERREUR_IOS.test(sortie)) {
+        // On quitte le mode configuration pour laisser le switch propre
+        flux.write('end\n');
+        await lecteur.attendrePrompt('end').catch(() => {});
+        throw new ErreurCisco(`Le switch a refusé la commande "${commande}"`, {
+          commande,
+          sortie,
+          commandesReussies: resultats.map((r) => r.commande),
+        });
+      }
+      resultats.push({ commande, sortie });
     }
-    resultats.push({ commande, sortie });
+    return resultats;
   }
-  return resultats;
+  return { envoyer };
+}
+
+/**
+ * Ouvre le dialogue, envoie les commandes et renvoie leurs sorties.
+ * @param {import('node:stream').Duplex} flux
+ * @param {string[]} commandes
+ * @param {{ delaiMs?: number, debug?: boolean }} options
+ */
+export async function dialoguer(flux, commandes, options) {
+  const dialogue = await ouvrirDialogue(flux, options);
+  return dialogue.envoyer(commandes);
 }

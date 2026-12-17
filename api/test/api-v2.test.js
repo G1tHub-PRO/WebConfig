@@ -147,3 +147,32 @@ test('ajouter un switch : connexion vérifiée, identifiants gardés hors dépô
   assert.equal((await appeler('DELETE', '/switchs/SW3')).statut, 200);
   assert.deepEqual(JSON.parse(await readFile(fichierAjoutes, 'utf8')), []);
 });
+
+test('débits en temps réel : flux SSE calculé sur les compteurs d\'octets', async () => {
+  // Serveur dédié avec une surveillance rapide (période 1 s)
+  const { creerSurveillanceDebits } = await import('../src/debits.js');
+  const { ouvrirSessionSsh } = await import('../src/ssh/connexion.js');
+  const config = lireConfig({
+    SSH_UTILISATEUR: 'api-admin', SSH_MOT_DE_PASSE: 'mdp-de-test', SSH_PORT: String(simulateur.port),
+    SSH_DELAI_MS: '5000', FICHIER_SWITCHS: 'config/switchs.simulateur.json', FICHIER_SWITCHS_AJOUTES: fichierAjoutes,
+  });
+  const surveillance = creerSurveillanceDebits({ ouvrirSession: (sw) => ouvrirSessionSsh(sw, config.ssh), periodeMs: 1000, delaiFermetureMs: 0 });
+  const serveur = creerApp(config, async () => [], surveillance).listen(0, '127.0.0.1');
+  await new Promise((r) => serveur.once('listening', r));
+  const controle = new AbortController();
+  try {
+    const reponse = await fetch(`http://127.0.0.1:${serveur.address().port}/api/switchs/SW1/debits`, { signal: controle.signal });
+    assert.equal(reponse.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+    const lecteur = reponse.body.pipeThrough(new TextDecoderStream()).getReader();
+    let texte = '';
+    while (!texte.includes('event: debits')) texte += (await lecteur.read()).value;
+    const donnees = JSON.parse(/event: debits\ndata: (.+)\n/.exec(texte)[1]);
+    // Fa0/1 est relié dans le simulateur (~1 Mb/s en entrée), Fa0/2 non
+    assert.ok(donnees.ports['Fa0/1'].entreeBps > 100_000, JSON.stringify(donnees.ports['Fa0/1']));
+    assert.equal(donnees.ports['Fa0/2'].entreeBps, 0);
+  } finally {
+    controle.abort();
+    surveillance.toutArreter();
+    serveur.close();
+  }
+});
