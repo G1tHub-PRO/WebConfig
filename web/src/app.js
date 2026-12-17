@@ -12,6 +12,7 @@
 import express from 'express';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { enregistrerCouleurs, lirePreferences, verifierCouleurs } from './preferences.js';
 
 const DOSSIER_PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -90,6 +91,26 @@ export function creerApp(config, faireFetch = fetch) {
           ? "Le serveur API n'a pas répondu à temps"
           : `Serveur API injoignable (${config.apiUrl}) : est-il démarré ?`,
       });
+    }
+  });
+
+  // ---- Préférences partagées (couleurs des VLAN) ----
+  app.get('/preferences/couleurs-vlan', async (req, res) => {
+    try {
+      res.json((await lirePreferences(config.fichierPreferences)).couleursVlan);
+    } catch (err) {
+      console.error(`Lecture des préférences impossible : ${err.message}`);
+      res.status(500).json({ erreur: 'Préférences illisibles sur le serveur web' });
+    }
+  });
+  app.put('/preferences/couleurs-vlan', express.json({ limit: '4kb' }), async (req, res) => {
+    const erreur = verifierCouleurs(req.body);
+    if (erreur) return res.status(400).json({ erreur });
+    try {
+      res.json(await enregistrerCouleurs(config.fichierPreferences, req.body));
+    } catch (err) {
+      console.error(`Écriture des préférences impossible : ${err.message}`);
+      res.status(500).json({ erreur: "Impossible d'enregistrer la couleur sur le serveur web" });
     }
   });
 

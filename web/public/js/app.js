@@ -3,13 +3,17 @@
 
 import { api } from './api.js';
 import { el } from './dom.js';
-import { couleurVlan, texteSur } from './couleurs.js';
+import { chargerCouleurs, couleurParDefaut, couleurVlan, enregistrerCouleur, texteSur } from './couleurs.js';
 import { creerUnite, dessinerCordons, mettreAJour } from './facade.js';
-import { fichePort, ficheSwitch } from './fiche.js';
+import { fichePlusieurs, fichePort, ficheSwitch } from './fiche.js';
 import { MODES } from './leds.js';
 import * as journal from './journal.js';
 import { maintenirPourConfirmer } from './interactions.js';
 import { brancherRecherche } from './recherche.js';
+import { brancherTheme } from './theme.js';
+import { brancherDisposition } from './disposition.js';
+import { brancherTuto } from './tuto.js';
+import { choisirCouleur } from './roue.js';
 
 const RELECTURE_MS = 30_000; // relecture automatique des ports du switch choisi
 let recherche = null; // recherche de port (branchée au démarrage)
@@ -18,7 +22,7 @@ const etat = {
   switchs: [], // [{ nom, ip, description }]
   actif: null, // nom du switch choisi
   donnees: new Map(), // nom -> { infos, ports: Map, occupe: nombre, enErreur }
-  portChoisi: null,
+  selection: new Set(), // ports choisis sur le switch actif (Ctrl + clic pour en ajouter)
   modeLed: 'STAT',
   nonSauve: new Map(), // nom -> nombre de modifications depuis le dernier write memory
   succes: null, // { sw, port, quand } : dernier réglage de port réussi (bouton "Appliqué")
@@ -38,18 +42,27 @@ const actions = {
   choisirSwitch(nom) {
     if (etat.actif !== nom) {
       etat.actif = nom;
-      etat.portChoisi = null;
+      etat.selection.clear();
       const d = donneesDe(nom);
       if (!d.ports) chargerSwitch(nom);
     } else {
-      etat.portChoisi = null; // re-cliquer l'étiquette = revenir à la fiche du switch
+      etat.selection.clear(); // re-cliquer l'étiquette = revenir à la fiche du switch
     }
     afficher();
   },
 
-  choisirPort(nomSwitch, nomPort) {
-    if (nomSwitch !== etat.actif) actions.choisirSwitch(nomSwitch);
-    etat.portChoisi = nomPort;
+  /** Clic sur un port. ajouter = Ctrl/Cmd enfoncé : ajoute ou retire le port de la sélection. */
+  choisirPort(nomSwitch, nomPort, ajouter = false) {
+    if (nomSwitch !== etat.actif) {
+      actions.choisirSwitch(nomSwitch);
+      ajouter = false; // la sélection ne mélange pas deux switchs
+    }
+    if (ajouter) {
+      if (etat.selection.has(nomPort)) etat.selection.delete(nomPort);
+      else etat.selection.add(nomPort);
+    } else {
+      etat.selection = new Set([nomPort]);
+    }
     afficher();
     $('fiche').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   },
@@ -123,14 +136,37 @@ function compterModification(nom) {
   etat.nonSauve.set(nom, (etat.nonSauve.get(nom) ?? 0) + 1);
 }
 
-async function appliquerPort(reglages) {
+/**
+ * Applique les mêmes réglages à un ou plusieurs ports, l'un après l'autre.
+ * Un port refusé (port protégé...) n'empêche pas les autres.
+ * @param {string[]} noms  ports à régler
+ * @param {object} reglages  champs du formulaire (sans "interface")
+ * @param {(fait: number, total: number) => void} progression
+ */
+async function appliquerPorts(noms, reglages, progression) {
   const nom = etat.actif;
-  const reponse = await avecSsh(nom, () => api.configurerPort(nom, reglages));
-  compterModification(nom);
-  etat.succes = { sw: nom, port: reponse.interface, quand: Date.now() };
-  // On garde les commandes entre "interface ..." et "end" pour le journal
-  journal.notif('PORT', 'CONFIG', `${nom} ${reponse.interface} : ${reponse.commandes.slice(2, -1).join(' ; ')}`);
-  await chargerSwitch(nom);
+  const refus = [];
+  let reussis = 0;
+  for (const [i, port] of noms.entries()) {
+    progression?.(i, noms.length);
+    try {
+      const reponse = await avecSsh(nom, () => api.configurerPort(nom, { interface: port, ...reglages }));
+      reussis++;
+      // On garde les commandes entre "interface ..." et "end" pour le journal
+      journal.notif('PORT', 'CONFIG', `${nom} ${reponse.interface} : ${reponse.commandes.slice(2, -1).join(' ; ')}`);
+    } catch (err) {
+      refus.push(`${port} : ${err.message}`);
+      if (err.statut === 0 || err.statut >= 500) break; // switch injoignable : inutile d'insister
+    }
+  }
+  if (reussis) {
+    compterModification(nom);
+    etat.succes = { sw: nom, ports: noms.join(','), quand: Date.now() };
+    await chargerSwitch(nom);
+  }
+  if (refus.length) {
+    throw new Error(reussis ? `${reussis} port(s) réglés, ${refus.length} refusé(s) : ${refus.join(' · ')}` : refus.join(' · '));
+  }
 }
 
 async function creerVlan(e) {
@@ -208,7 +244,7 @@ function colorerConfig(nom, config) {
           onclick: () => {
             $('console').close();
             etat.actif = nom;
-            etat.portChoisi = court;
+            etat.selection = new Set([court]);
             afficher();
           },
         },
@@ -236,7 +272,7 @@ function afficher() {
       ports: d.ports,
       infos: d.infos,
       modeLed: etat.modeLed,
-      portChoisi: etat.portChoisi,
+      selection: etat.selection,
       actif: nom === etat.actif,
       occupe: d.occupe > 0,
       enErreur: d.enErreur,
@@ -252,29 +288,32 @@ function afficher() {
   $('non-sauve-nombre').textContent = n;
   $('bouton-sauver').textContent = sw ? `write memory ${sw.nom}` : 'write memory';
 
-  // Fiche
+  // Fiche : switch, un port, ou plusieurs ports
   const fiche = $('fiche');
-  const port = etat.portChoisi && d?.ports?.get(etat.portChoisi);
+  const choisis = [...etat.selection].map((nomPort) => d?.ports?.get(nomPort)).filter(Boolean);
   const enLecture = d ? d.occupe > 0 : false;
-  const cle = port
-    ? `port:${sw.nom}:${port.port}:${JSON.stringify(port)}:${d.infos?.vlans?.length}`
+  const cle = choisis.length
+    ? `ports:${sw.nom}:${JSON.stringify(choisis)}:${JSON.stringify(d.infos?.vlans?.map((v) => v.id))}`
     : `sw:${sw?.nom}:${!!d?.infos}:${!!d?.ports}:${enLecture && !d?.infos}`;
   // On ne redessine la fiche que si son contenu change (sinon on perdrait la saisie en cours)
   if (fiche.dataset.cle !== cle) {
     fiche.dataset.cle = cle;
-    if (port) {
-      fiche.replaceChildren(
-        fichePort(port, d.infos?.vlans, {
-          fermer: () => {
-            etat.portChoisi = null;
-            afficher();
-          },
-          appliquer: appliquerPort,
-          // Réglage réussi il y a moins de 3 s sur ce port : le bouton s'affiche "Appliqué"
-          succesRecent:
-            etat.succes?.sw === sw.nom && etat.succes.port === port.port && Date.now() - etat.succes.quand < 3000,
-        }),
-      );
+    const actionsFiche = {
+      fermer: () => {
+        etat.selection.clear();
+        afficher();
+      },
+      appliquer: appliquerPorts,
+      // Réglage réussi il y a moins de 3 s sur ces ports : le bouton s'affiche "Appliqué"
+      succesRecent:
+        etat.succes?.sw === sw?.nom &&
+        etat.succes.ports === choisis.map((p) => p.port).join(',') &&
+        Date.now() - etat.succes.quand < 3000,
+    };
+    if (choisis.length === 1) {
+      fiche.replaceChildren(fichePort(choisis[0], d.infos?.vlans, actionsFiche));
+    } else if (choisis.length > 1) {
+      fiche.replaceChildren(fichePlusieurs(choisis, d.infos?.vlans, actionsFiche));
     } else if (sw) {
       fiche.replaceChildren(ficheSwitch(sw, d.infos, d.ports, enLecture));
     }
@@ -305,7 +344,7 @@ function afficherBobines(d) {
   }
   // Les VLAN 1002 à 1005 (fddi, token-ring) sont réservés par Cisco : on ne les montre pas
   const vlans = (d?.infos?.vlans ?? []).filter((v) => v.id < 1002);
-  const cle = JSON.stringify(vlans);
+  const cle = JSON.stringify(vlans) + JSON.stringify(vlans.map((v) => couleurVlan(v.id).hex));
   if (liste.dataset.cle === cle) return;
   liste.dataset.cle = cle;
   liste.replaceChildren(
@@ -314,6 +353,26 @@ function afficherBobines(d) {
       return el(
         'li',
         { class: 'bobine', style: { '--cordon': hex, '--sur-cordon': texteSur(hex) } },
+        // La bobine est un bouton : elle ouvre la roue des couleurs
+        el('button', {
+          type: 'button',
+          class: 'bobine__roue',
+          title: 'Choisir la couleur du cordon',
+          'aria-label': `Couleur du VLAN ${v.id}`,
+          onclick: () =>
+            choisirCouleur({
+              titre: `VLAN ${v.id} · ${v.nom}`,
+              hex,
+              hexDefaut: couleurParDefaut(v.id).hex,
+              enregistrer: async (couleur) => {
+                await enregistrerCouleur(v.id, couleur);
+                journal.info('VLAN', 'COULEUR', `VLAN ${v.id} : cordon ${couleur ?? 'par défaut'}`);
+                // Toute la page change de couleur : fiche et bobines redessinées
+                $('fiche').dataset.cle = '';
+                afficher();
+              },
+            }),
+        }),
         el('span', { class: 'bobine__id' }, v.id),
         el('span', { class: 'bobine__nom' }, v.nom),
         el('span', { class: 'bobine__ports' }, v.ports.length ? `${v.ports.length} port(s)` : 'aucun port'),
@@ -328,6 +387,24 @@ function afficherBobines(d) {
 // ------------------------------------------------------------------------
 
 async function demarrer() {
+  // Thème, disposition des blocs, tuto (F1)
+  brancherTheme($('choix-theme'), () => afficher());
+  brancherDisposition($('plan'), $('bouton-disposition'), () => {
+    for (const unite of document.querySelectorAll('.unite')) {
+      dessinerCordons(unite, donneesDe(unite.dataset.switch).ports);
+    }
+  });
+  let pagePrete;
+  brancherTuto($('bouton-aide'), new Promise((ok) => (pagePrete = ok)));
+  // Échap : vide la sélection de ports
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && etat.selection.size && !document.querySelector('dialog[open], .tuto')) {
+      etat.selection.clear();
+      afficher();
+    }
+  });
+  await chargerCouleurs();
+
   // write memory : il faut maintenir le bouton (pas de sauvegarde par un clic de travers)
   maintenirPourConfirmer($('bouton-sauver'), { duree: 1000, action: sauvegarder });
   $('bouton-relire').addEventListener('click', () => etat.actif && chargerSwitch(etat.actif));
@@ -353,8 +430,20 @@ async function demarrer() {
     return;
   }
   $('switchs').replaceChildren(...etat.switchs.map((sw) => creerUnite(sw, actions)));
+  $('switchs-vide').hidden = etat.switchs.length > 0;
   journal.info('WEB', 'DEMARRAGE', `${etat.switchs.length} switch(s) dans la baie`);
-  if (etat.switchs.length) actions.choisirSwitch(etat.switchs[0].nom);
+  if (etat.switchs.length) {
+    actions.choisirSwitch(etat.switchs[0].nom);
+    // Le tuto attend que la façade soit dessinée (ports lus) pour pouvoir la montrer
+    const attente = setInterval(() => {
+      if (document.querySelector('.unite--active .port[data-port]') || donneesDe(etat.actif).enErreur) {
+        clearInterval(attente);
+        pagePrete();
+      }
+    }, 200);
+  } else {
+    pagePrete();
+  }
 
   // Recherche d'un port (numéro, description ou VLAN) dans l'en-tête
   recherche = brancherRecherche({

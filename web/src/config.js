@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 // Lecture de la configuration du serveur web (variables du .env).
 // Aucune valeur secrète n'est écrite dans le code.
 
@@ -19,5 +21,7 @@ export function lireConfig(env = process.env) {
     apiUrl,
     cleApi: env.API_KEY?.trim() || null, // null = pas de clé à transmettre
     delaiApiMs: Number(env.API_DELAI_MS ?? 60000),
+    // Couleurs des VLAN choisies dans l'interface (fichier créé au 1er choix)
+    fichierPreferences: env.FICHIER_PREFERENCES ?? fileURLToPath(new URL('../data/preferences.json', import.meta.url)),
   };
 }
