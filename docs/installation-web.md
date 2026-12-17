@@ -2,6 +2,8 @@
 
 Le serveur web va sur **la même machine que le serveur API** (le serveur LAMP du projet). Il faut d'abord que l'API marche : voir [installation-linux.md](installation-linux.md).
 
+> Le script `./install.sh` (à la racine du projet) fait l'installation de l'API et du serveur web d'un coup, avec l'option B ci-dessous (`/webconfig/`).
+
 ## Le choix : Node.js derrière Apache
 
 Apache est déjà installé sur le serveur (LAMP) et occupe le port 80. On le garde comme **porte d'entrée** et on lui fait relayer les requêtes vers Node.js (« reverse proxy ») :

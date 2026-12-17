@@ -102,6 +102,7 @@ Se connecter en console (9600 bauds) et coller le bloc de [`config/switch-cisco-
 ### 2. Lancer le serveur API
 
 Guide complet pour un serveur Debian/Ubuntu : **[docs/installation-linux.md](docs/installation-linux.md)**.
+Sur le serveur LAMP, `./install.sh` installe l'API et le serveur web d'un coup (Apache doit déjà être là ; la page s'ouvre sur `http://172.20.220.10/webconfig/`).
 
 En résumé, avec Node.js 20 ou plus récent :
 
