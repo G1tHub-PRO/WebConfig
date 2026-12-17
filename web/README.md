@@ -21,6 +21,7 @@ La page est **la baie réseau vue de face** :
 | Voir les infos du switch (modèle, IOS, n° de série, uptime) | l'étiquette avec le nom du switch (`SW1`) |
 | Voir l'état, la vitesse, le débit et les erreurs d'un port | le port (débits entrant et sortant **en direct**, mis à jour toutes les 2 s, avec la trace des 2 dernières minutes) |
 | Changer le VLAN, le mode, la description ou faire un `shutdown` | le port, puis « Régler le port » |
+| Retirer un port de son VLAN (il revient dans le VLAN 1) | le port, puis « Retirer du VLAN N » sous les cordons (ou choisir le cordon 1) |
 | Créer un VLAN | « Nouveau VLAN » à droite |
 | Voir la configuration (`show running-config`) | le port **CONSOLE** (les lignes `interface …` sont cliquables) |
 | Sauvegarder (`write memory`) | le bouton en haut à droite, **maintenu appuyé 1 s** |

@@ -201,7 +201,8 @@ function apercuCommandes(nomPort, r) {
   if (r.description !== undefined) c.push(r.description ? ` description ${r.description}` : ' no description');
   if (r.mode === 'access') {
     c.push(' switchport mode access');
-    if (r.vlan !== undefined) c.push(` switchport access vlan ${r.vlan}`);
+    if (r.vlan === 1) c.push(' no switchport access vlan');
+    else if (r.vlan !== undefined) c.push(` switchport access vlan ${r.vlan}`);
   } else if (r.mode === 'trunk') {
     c.push(' switchport mode trunk');
     if (r.vlansAutorises) c.push(` switchport trunk allowed vlan ${r.vlansAutorises.join(',')}`);
@@ -266,6 +267,25 @@ function formulairePort(ports, vlans, actions) {
     ),
   );
 
+  // Retirer du VLAN : le port revient dans le VLAN 1 (no switchport access vlan)
+  const aRetirer = ports.filter((x) => x.vlan !== 'trunk' && x.vlan !== '1');
+  const boutonRetirer = aRetirer.length
+    ? el('button', { type: 'button', class: 'bouton bouton--petit retirer-vlan' },
+        seul ? `Retirer du VLAN ${p.vlan} (retour au VLAN 1)` : `Retirer ${aRetirer.length} port(s) de leur VLAN (retour au VLAN 1)`)
+    : null;
+  boutonRetirer?.addEventListener('click', async () => {
+    boutonRetirer.disabled = true;
+    message.className = 'form-message';
+    message.textContent = 'Envoi au switch…';
+    try {
+      await actions.appliquer(aRetirer.map((x) => x.port), { mode: 'access', vlan: 1 });
+    } catch (err) {
+      message.className = 'form-message form-message--erreur';
+      message.textContent = err.message;
+      boutonRetirer.disabled = false;
+    }
+  });
+
   const apercu = el('pre', { class: 'apercu', 'aria-label': 'Commandes IOS envoyées' });
   const texteActif = el('span', { class: 'interrupteur__texte' });
   const bouton = el('button', { type: 'submit', class: 'bouton bouton--fort bouton--morphe' }, 'Appliquer');
@@ -320,6 +340,7 @@ function formulairePort(ports, vlans, actions) {
     el('h3', { class: 'titre-section' }, seul ? 'Régler le port' : `Régler les ${ports.length} ports`),
     champMode,
     choixVlan,
+    boutonRetirer ? el('p', { class: 'retirer-vlan__ligne', 'data-pour': 'access' }, boutonRetirer) : null,
     choixTrunk,
     el(
       'label',
@@ -375,6 +396,8 @@ function formulairePort(ports, vlans, actions) {
     const donnees = new FormData(form);
     const mode = donnees.get('mode');
     choixVlan.hidden = mode !== 'access';
+    const ligneRetirer = form.querySelector('.retirer-vlan__ligne');
+    if (ligneRetirer) ligneRetirer.hidden = mode === 'trunk';
     choixTrunk.hidden = mode !== 'trunk';
     texteActif.textContent = donnees.get('active') === 'on' ? 'Port activé (no shutdown)' : 'Port coupé (shutdown)';
     apercu.textContent = apercuCommandes(p.port, lire());

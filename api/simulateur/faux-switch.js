@@ -213,6 +213,10 @@ export class FauxSwitch {
       }
       return '';
     }
+    if (cmd === 'no switchport access vlan') {
+      if (court.startsWith('Fa')) this.vlanDesPorts.set(Number(court.split('/')[1]), 1);
+      return '';
+    }
     if ((m = /^switchport trunk allowed vlan ([\d,]+)$/.exec(cmd))) {
       etat.vlansAutorises = m[1];
       return '';

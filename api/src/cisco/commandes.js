@@ -50,7 +50,9 @@ export function commandesConfigInterface(reglages) {
 
   if (reglages.mode === 'access') {
     lignes.push('switchport mode access');
-    if (reglages.vlan !== undefined) lignes.push(`switchport access vlan ${reglages.vlan}`);
+    // VLAN 1 : on retire le port de son VLAN, il revient dans le VLAN par défaut
+    if (reglages.vlan === 1) lignes.push('no switchport access vlan');
+    else if (reglages.vlan !== undefined) lignes.push(`switchport access vlan ${reglages.vlan}`);
   }
 
   if (reglages.mode === 'trunk') {

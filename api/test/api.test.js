@@ -90,6 +90,14 @@ test('configurer une interface', async () => {
   assert.equal(simulateur.sw.descriptions.get('Fa0/5'), 'PC salle 12');
 });
 
+test('retirer un port de son VLAN : il revient dans le VLAN 1 (le VLAN 99 reste interdit)', async () => {
+  const { statut, json } = await appeler('PATCH', '/switchs/SW1/interfaces', { interface: 'Fa0/5', mode: 'access', vlan: 1 });
+  assert.equal(statut, 200);
+  assert.deepEqual(json.commandes, ['configure terminal', 'interface FastEthernet0/5', 'switchport mode access', 'no switchport access vlan', 'end']);
+  assert.equal(simulateur.sw.vlanDesPorts.get(5), 1);
+  assert.equal((await appeler('PATCH', '/switchs/SW1/interfaces', { interface: 'Fa0/5', mode: 'access', vlan: 99 })).statut, 403);
+});
+
 test('interface protégée (lien vers l\'API) refusée', async () => {
   const { statut } = await appeler('PATCH', '/switchs/SW1/interfaces', { interface: 'Fa0/24', active: false });
   assert.equal(statut, 403);
