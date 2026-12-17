@@ -25,7 +25,7 @@ const ALGORITHMES_ANCIENS = {
 /** Traduit les erreurs réseau de ssh2 en message compréhensible. */
 function traduireErreur(err, sw) {
   if (err.level === 'client-authentication') {
-    return new ErreurSsh(`${sw.nom} : authentification SSH refusée (vérifier l'utilisateur et le mot de passe du .env)`);
+    return new ErreurSsh(`${sw.nom} : authentification SSH refusée (vérifier l'utilisateur et le mot de passe${sw.ajoute ? '' : ' du .env'})`);
   }
   if (err.level === 'client-timeout' || err.code === 'ETIMEDOUT') {
     return new ErreurDelai(`${sw.nom} (${sw.ip}) ne répond pas en SSH`);
@@ -79,8 +79,9 @@ export function executerSsh(sw, commandes, ssh) {
     client.connect({
       host: sw.ip,
       port: ssh.port,
-      username: ssh.utilisateur,
-      password: ssh.motDePasse(sw.nom),
+      // Switch ajouté depuis l'interface web : ses propres identifiants
+      username: sw.utilisateur ?? ssh.utilisateur,
+      password: sw.motDePasse ?? ssh.motDePasse(sw.nom),
       readyTimeout: ssh.delaiMs,
       algorithms: ALGORITHMES_ANCIENS,
       // Les switchs n'ont pas de vérification de clé d'hôte configurée ici.

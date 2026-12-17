@@ -8,10 +8,29 @@
 //   POST   /api/switchs/:nom/vlans            créer un VLAN
 //   PATCH  /api/switchs/:nom/interfaces       configurer une interface
 //   POST   /api/switchs/:nom/sauvegarder      write memory
+//
+//   v2 :
+//   POST   /api/switchs                       ajouter un switch (IP, utilisateur, mot de passe SSH)
+//   DELETE /api/switchs/:nom                  retirer un switch ajouté depuis le web
+//   DELETE /api/switchs/:nom/vlans/:id        supprimer un VLAN
+//   POST   /api/switchs/:nom/commandes        console : commandes IOS filtrées
+//   POST   /api/switchs/:nom/config/apercu    édition de la running-config : lignes qui seront envoyées
+//   POST   /api/switchs/:nom/config           édition de la running-config : envoi des lignes changées
+//   PATCH  /api/switchs/:nom/systeme          hostname, IP de gestion, passerelle, bannière
 
 import { Router } from 'express';
-import { ErreurInterdit, ErreurIntrouvable } from '../erreurs.js';
-import { normaliserInterface, validerConfigInterface, validerCreationVlan } from '../validation.js';
+import { ErreurConflit, ErreurDelai, ErreurInterdit, ErreurIntrouvable, ErreurSsh, ErreurValidation } from '../erreurs.js';
+import {
+  normaliserInterface,
+  validerAjoutSwitch,
+  validerConfigInterface,
+  validerCreationVlan,
+  validerIdVlan,
+  validerSysteme,
+} from '../validation.js';
+import { filtrerCommandes } from '../cisco/filtre.js';
+import { differenceConfig, empreinteConfig } from '../cisco/difference.js';
+import { enregistrerSwitchsAjoutes } from '../switchs-ajoutes.js';
 import {
   commandesConfig,
   commandesConfigInterface,
@@ -42,9 +61,42 @@ export function routesSwitchs(config, executer) {
     return sw;
   }
 
-  // ---- Liste des switchs (aucune connexion SSH) ----
+  // ---- Liste des switchs (aucune connexion SSH, jamais de mot de passe) ----
   routeur.get('/', (req, res) => {
-    res.json(config.switchs.map(({ nom, ip, description }) => ({ nom, ip, description })));
+    res.json(config.switchs.map(({ nom, ip, description, ajoute }) => ({ nom, ip, description, ajoute: Boolean(ajoute) })));
+  });
+
+  // ---- Ajouter un switch depuis l'interface web ----
+  // On vérifie d'abord qu'on peut s'y connecter : un switch injoignable n'est pas enregistré.
+  routeur.post('/', async (req, res) => {
+    const nouveau = { ...validerAjoutSwitch(req.body), ajoute: true };
+    if (config.switchs.some((s) => s.nom.toLowerCase() === nouveau.nom.toLowerCase())) {
+      throw new ErreurValidation(`Un switch s'appelle déjà ${nouveau.nom}`);
+    }
+    if (config.switchs.some((s) => s.ip === nouveau.ip)) {
+      throw new ErreurValidation(`Le switch à l'adresse ${nouveau.ip} est déjà dans la baie`);
+    }
+    const [version] = await executer(nouveau, ['show version']);
+    const { modele } = analyserShowVersion(version.sortie);
+    config.switchs.push(nouveau);
+    try {
+      await enregistrerSwitchsAjoutes(config.fichierSwitchsAjoutes, config.switchs);
+    } catch (err) {
+      config.switchs.splice(config.switchs.indexOf(nouveau), 1);
+      throw err;
+    }
+    res.status(201).json({ nom: nouveau.nom, ip: nouveau.ip, description: nouveau.description, ajoute: true, modele });
+  });
+
+  // ---- Retirer un switch ajouté depuis le web ----
+  routeur.delete('/:nom', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    if (!sw.ajoute) {
+      throw new ErreurInterdit(`${sw.nom} est défini dans config/switchs.json : le retirer de ce fichier sur le serveur API`);
+    }
+    config.switchs.splice(config.switchs.indexOf(sw), 1);
+    await enregistrerSwitchsAjoutes(config.fichierSwitchsAjoutes, config.switchs);
+    res.json({ nom: sw.nom, retire: true });
   });
 
   // ---- Voir les infos ----
@@ -114,6 +166,98 @@ export function routesSwitchs(config, executer) {
       commandes,
       sauvegarde: false,
     });
+  });
+
+  // ---- Supprimer un VLAN ----
+  routeur.delete('/:nom/vlans/:id', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    const id = validerIdVlan(req.params.id);
+    if (config.vlanProteges.includes(id)) {
+      throw new ErreurInterdit(`Le VLAN ${id} est protégé et ne peut pas être supprimé`);
+    }
+    const commandes = ['configure terminal', `no vlan ${id}`, 'end'];
+    await executer(sw, commandes);
+    // Les ports encore dans ce VLAN deviennent inactifs : on le signale
+    res.json({ switch: sw.nom, vlan: id, supprime: true, commandes, sauvegarde: false });
+  });
+
+  const protections = () => ({ interfacesProtegees: config.interfacesProtegees, vlanProteges: config.vlanProteges });
+
+  // ---- Console : commandes IOS tapées par l'utilisateur, filtrées ----
+  routeur.post('/:nom/commandes', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    const lignes = typeof req.body?.commandes === 'string' ? req.body.commandes.split('\n') : req.body?.commandes;
+    const { commandes } = filtrerCommandes(lignes, protections());
+    const resultats = await executer(sw, commandes);
+    res.json({ switch: sw.nom, resultats, sauvegarde: false });
+  });
+
+  // Lignes à envoyer pour passer de la config "ancienne" à la "nouvelle"
+  function preparerEdition(corps) {
+    if (typeof corps?.ancienne !== 'string' || typeof corps?.nouvelle !== 'string') {
+      throw new ErreurValidation('Corps attendu : { "ancienne": "<config lue>", "nouvelle": "<config modifiée>" }');
+    }
+    const { lignes, blocs } = differenceConfig(corps.ancienne, corps.nouvelle);
+    if (lignes.length === 0) return { lignes, blocs, commandes: [] };
+    const { commandes } = filtrerCommandes(['configure terminal', ...lignes], protections());
+    return { lignes, blocs, commandes };
+  }
+
+  // ---- Édition de la running-config : aperçu (rien n'est envoyé) ----
+  routeur.post('/:nom/config/apercu', (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    const { lignes, blocs } = preparerEdition(req.body);
+    res.json({ switch: sw.nom, lignes, blocs });
+  });
+
+  // ---- Édition de la running-config : envoi des lignes changées ----
+  routeur.post('/:nom/config', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    const { lignes, blocs, commandes } = preparerEdition(req.body);
+    if (commandes.length === 0) return res.json({ switch: sw.nom, lignes, blocs, envoye: false });
+    // Quelqu'un a-t-il changé la config depuis qu'elle a été lue ?
+    const [actuelle] = await executer(sw, commandesConfig());
+    if (empreinteConfig(actuelle.sortie) !== empreinteConfig(req.body.ancienne)) {
+      throw new ErreurConflit('La configuration du switch a changé depuis sa lecture : relire la config et refaire la modification');
+    }
+    await executer(sw, commandes);
+    res.json({ switch: sw.nom, lignes, blocs, envoye: true, sauvegarde: false });
+  });
+
+  // ---- Réglages généraux : hostname, IP de gestion, passerelle, bannière ----
+  routeur.patch('/:nom/systeme', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    const reglages = validerSysteme(req.body);
+    const commandes = ['configure terminal'];
+    if (reglages.hostname) commandes.push(`hostname ${reglages.hostname}`);
+    if (reglages.banniere !== undefined) {
+      commandes.push(reglages.banniere === '' ? 'no banner motd' : `banner motd #${reglages.banniere}#`);
+    }
+    if (reglages.passerelle) commandes.push(`ip default-gateway ${reglages.passerelle}`);
+    // L'IP de gestion en dernier : si elle change, la session SSH peut se couper
+    const ipChange = reglages.gestion && reglages.gestion.ip !== sw.ip;
+    if (reglages.gestion) {
+      commandes.push(`interface Vlan${config.vlanGestion}`, `ip address ${reglages.gestion.ip} ${reglages.gestion.masque}`);
+    }
+    commandes.push('end');
+
+    let avertissement;
+    try {
+      await executer(sw, commandes);
+    } catch (err) {
+      // Connexion perdue juste après le changement d'IP : c'est attendu
+      if (!(ipChange && (err instanceof ErreurSsh || err instanceof ErreurDelai))) throw err;
+      avertissement = `Connexion perdue après le changement d'IP (attendu). Le switch répond maintenant sur ${reglages.gestion.ip}.`;
+    }
+    if (ipChange) {
+      if (sw.ajoute) {
+        sw.ip = reglages.gestion.ip;
+        await enregistrerSwitchsAjoutes(config.fichierSwitchsAjoutes, config.switchs);
+      } else {
+        avertissement = `${avertissement ?? ''} Mettre aussi à jour l'IP de ${sw.nom} dans config/switchs.json sur le serveur API.`.trim();
+      }
+    }
+    res.json({ switch: sw.nom, commandes, sauvegarde: false, avertissement });
   });
 
   // ---- Sauvegarder (running-config -> startup-config) ----

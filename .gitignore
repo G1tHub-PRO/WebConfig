@@ -8,3 +8,6 @@ node_modules/
 
 # Préférences enregistrées par le serveur web
 web/data/
+
+# Switchs ajoutés depuis le web (identifiants SSH) : jamais dans git
+api/data/
