@@ -18,6 +18,11 @@
 //   POST   /api/switchs/:nom/config           édition de la running-config : envoi des lignes changées
 //   PATCH  /api/switchs/:nom/systeme          hostname, IP de gestion, passerelle, bannière
 //   GET    /api/switchs/:nom/debits           débits en temps réel (flux Server-Sent Events)
+//
+//   Ponts et boucles :
+//   GET    /api/switchs/:nom/ponts            détecter : BPDU reçus, racine STP, MAC multiples, ports coupés
+//   POST   /api/switchs/:nom/ponts/protection contrer : BPDU Guard, Root Guard, storm-control, port-security
+//   POST   /api/switchs/:nom/ponts/reactiver  remettre en service un port coupé (err-disabled)
 
 import { Router } from 'express';
 import { ErreurConflit, ErreurDelai, ErreurInterdit, ErreurIntrouvable, ErreurSsh, ErreurValidation } from '../erreurs.js';
@@ -27,8 +32,10 @@ import {
   validerConfigInterface,
   validerCreationVlan,
   validerIdVlan,
+  validerProtectionPonts,
   validerSysteme,
 } from '../validation.js';
+import { analyserProtections, commandesProtectionPonts, commandesReactivation, diagnostiquerPonts } from '../cisco/ponts.js';
 import { filtrerCommandes } from '../cisco/filtre.js';
 import { differenceConfig, empreinteConfig } from '../cisco/difference.js';
 import { enregistrerSwitchRetire, enregistrerSwitchsAjoutes } from '../switchs-ajoutes.js';
@@ -41,7 +48,10 @@ import {
   commandesSauvegarde,
 } from '../cisco/commandes.js';
 import {
+  analyserErrDisabled,
   analyserShowInterfaces,
+  analyserSpanningTreeDetail,
+  analyserTableMac,
   analyserShowIntStatus,
   analyserShowIpIntBrief,
   analyserShowVersion,
@@ -288,6 +298,85 @@ export function routesSwitchs(config, executer, surveillance) {
     req.on('close', () => {
       clearInterval(battement);
       desabonner();
+    });
+  });
+
+  // ---- Ponts et boucles : détection ----
+  routeur.get('/:nom/ponts', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    const [status, stp, errDisabled, macs, running] = await executer(sw, [
+      'show interfaces status',
+      'show spanning-tree detail',
+      'show interfaces status err-disabled',
+      'show mac address-table dynamic',
+      'show running-config',
+    ]);
+    res.json({
+      switch: sw.nom,
+      quand: new Date().toISOString(),
+      ...diagnostiquerPonts({
+        statuts: analyserShowIntStatus(status.sortie),
+        stp: analyserSpanningTreeDetail(stp.sortie),
+        errDisabled: analyserErrDisabled(errDisabled.sortie),
+        macs: analyserTableMac(macs.sortie),
+        protections: analyserProtections(running.sortie),
+        interfacesProtegees: config.interfacesProtegees,
+      }),
+    });
+  });
+
+  // ---- Ponts et boucles : contre-mesures ----
+  // Seulement sur des ports d'accès : sur un trunk ou une liaison protégée,
+  // BPDU Guard couperait le lien vers l'autre switch (ou vers le serveur API).
+  routeur.post('/:nom/ponts/protection', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    const reglages = validerProtectionPonts(req.body);
+    let ports = [];
+    let ignores = [];
+    if (reglages.ports) {
+      const [status, running] = await executer(sw, ['show interfaces status', 'show running-config']);
+      const statuts = analyserShowIntStatus(status.sortie);
+      const { interfaces } = analyserProtections(running.sortie);
+      const estTrunk = (court) => statuts.find((s) => s.port === court)?.vlan === 'trunk' || interfaces.get(court)?.mode === 'trunk';
+      if (reglages.ports === 'acces') {
+        const tous = statuts.map((s) => normaliserInterface(s.port));
+        ports = tous.filter((p) => !config.interfacesProtegees.includes(p.court) && !estTrunk(p.court));
+        ignores = tous.filter((p) => !ports.includes(p)).map((p) => p.court);
+      } else {
+        for (const p of reglages.ports) {
+          if (config.interfacesProtegees.includes(p.court)) {
+            throw new ErreurInterdit(`L'interface ${p.court} est protégée (lien vers le serveur API ou uplink)`);
+          }
+          if (estTrunk(p.court)) {
+            throw new ErreurInterdit(`${p.court} est un trunk (liaison entre switchs) : BPDU Guard ou port-security y couperaient le lien`);
+          }
+          if (!statuts.some((s) => s.port === p.court)) throw new ErreurValidation(`Le port ${p.court} n'existe pas sur ${sw.nom}`);
+        }
+        ports = reglages.ports;
+      }
+    }
+    const commandes = commandesProtectionPonts(ports, reglages);
+    await executer(sw, commandes);
+    res.json({ switch: sw.nom, ports: ports.map((p) => p.court), ignores, commandes, sauvegarde: false });
+  });
+
+  // ---- Ponts et boucles : remettre en service un port coupé ----
+  routeur.post('/:nom/ponts/reactiver', async (req, res) => {
+    const sw = trouverSwitch(req.params.nom);
+    if (req.body === null || typeof req.body !== 'object' || Object.keys(req.body).some((c) => c !== 'port')) {
+      throw new ErreurValidation('Corps attendu : { "port": "Fa0/7" }');
+    }
+    const port = normaliserInterface(req.body.port);
+    if (config.interfacesProtegees.includes(port.court)) {
+      throw new ErreurInterdit(`L'interface ${port.court} est protégée (lien vers le serveur API ou uplink)`);
+    }
+    const commandes = commandesReactivation(port);
+    await executer(sw, commandes);
+    res.json({
+      switch: sw.nom,
+      port: port.court,
+      commandes,
+      avertissement: 'Si le switch ou le hub est toujours branché, le port sera coupé de nouveau.',
     });
   });
 

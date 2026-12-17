@@ -35,18 +35,29 @@ Switch Ports Model              SW Version            SW Image
 Configuration register is 0xF`;
 }
 
-export function showIpIntBrief(ipSwitch) {
+// État par défaut des ports (sans faux switch) : Fa0/1, Fa0/24 et Gi0/1 reliés
+const ETAT_DEFAUT = (court) => (['Fa0/1', 'Fa0/24', 'Gi0/1'].includes(court) ? 'connected' : 'notconnect');
+
+/**
+ * @param {string} ipSwitch
+ * @param {(court: string) => string} etatDe  connected | notconnect | disabled | err-disabled
+ */
+export function showIpIntBrief(ipSwitch, etatDe = ETAT_DEFAUT) {
+  const statutIp = (court) => {
+    const e = etatDe(court);
+    return e === 'connected' ? ['up', 'up'] : e === 'disabled' ? ['administratively down', 'down'] : ['down', 'down'];
+  };
   const lignes = ['Interface              IP-Address      OK? Method Status                Protocol'];
   lignes.push(`Vlan1                  unassigned      YES NVRAM  administratively down down    `);
   lignes.push(`Vlan99                 ${ipSwitch.padEnd(15)} YES NVRAM  up                    up      `);
   for (let i = 1; i <= 24; i++) {
-    const actif = i === 1 || i === 24;
-    lignes.push(
-      `${`FastEthernet0/${i}`.padEnd(22)} unassigned      YES unset  ${(actif ? 'up' : 'down').padEnd(21)} ${actif ? 'up' : 'down'}      `,
-    );
+    const [statut, protocole] = statutIp(`Fa0/${i}`);
+    lignes.push(`${`FastEthernet0/${i}`.padEnd(22)} unassigned      YES unset  ${statut.padEnd(21)} ${protocole.padEnd(8)}`);
   }
-  lignes.push('GigabitEthernet0/1     unassigned      YES unset  up                    up      ');
-  lignes.push('GigabitEthernet0/2     unassigned      YES unset  down                  down    ');
+  for (const gi of ['Gi0/1', 'Gi0/2']) {
+    const [statut, protocole] = statutIp(gi);
+    lignes.push(`${gi.replace('Gi', 'GigabitEthernet').padEnd(22)} unassigned      YES unset  ${statut.padEnd(21)} ${protocole.padEnd(8)}`);
+  }
   return lignes.join('\n');
 }
 
@@ -79,17 +90,19 @@ export function showVlanBrief(vlans, vlanDesPorts) {
  * @param {Map<number, number>} vlanDesPorts
  * @param {Map<string, string>} descriptions  "Fa0/1" -> description
  */
-export function showIntStatus(vlanDesPorts, descriptions) {
+export function showIntStatus(vlanDesPorts, descriptions, etatDe = ETAT_DEFAUT) {
   const lignes = ['', 'Port      Name               Status       Vlan       Duplex  Speed Type '];
   for (let i = 1; i <= 24; i++) {
     const port = `Fa0/${i}`;
-    const actif = i === 1 || i === 24;
+    const statut = etatDe(port);
+    const actif = statut === 'connected';
     lignes.push(
-      `${port.padEnd(9)} ${(descriptions.get(port) ?? '').slice(0, 18).padEnd(18)} ${(actif ? 'connected' : 'notconnect').padEnd(12)} ${String(vlanDesPorts.get(i) ?? 1).padEnd(10)} ${(actif ? 'a-full' : 'auto').padStart(6)} ${(actif ? 'a-100' : 'auto').padStart(6)} 10/100BaseTX`,
+      `${port.padEnd(9)} ${(descriptions.get(port) ?? '').slice(0, 18).padEnd(18)} ${statut.padEnd(12)} ${String(vlanDesPorts.get(i) ?? 1).padEnd(10)} ${(actif ? 'a-full' : 'auto').padStart(6)} ${(actif ? 'a-100' : 'auto').padStart(6)} 10/100BaseTX`,
     );
   }
-  lignes.push(`Gi0/1     ${(descriptions.get('Gi0/1') ?? '').slice(0, 18).padEnd(18)} connected    trunk        a-full a-1000 10/100/1000BaseTX`);
-  lignes.push(`Gi0/2     ${(descriptions.get('Gi0/2') ?? '').slice(0, 18).padEnd(18)} notconnect   1              auto   auto Not Present`);
+  const gi1 = etatDe('Gi0/1');
+  lignes.push(`Gi0/1     ${(descriptions.get('Gi0/1') ?? '').slice(0, 18).padEnd(18)} ${gi1.padEnd(12)} trunk      ${gi1 === 'connected' ? ' a-full a-1000' : '   auto   auto'} 10/100/1000BaseTX`);
+  lignes.push(`Gi0/2     ${(descriptions.get('Gi0/2') ?? '').slice(0, 18).padEnd(18)} ${etatDe('Gi0/2').padEnd(12)} 1              auto   auto Not Present`);
   return lignes.join('\n');
 }
 

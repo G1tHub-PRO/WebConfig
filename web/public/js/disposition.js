@@ -10,7 +10,7 @@ const LARGEURS = [
   [8, '⅔'],
   [12, 'Plein'],
 ];
-const DEFAUT = { ordre: ['baie', 'fiche', 'vlan', 'journal'], largeurs: { baie: 12, fiche: 8, vlan: 4, journal: 12 } };
+const DEFAUT = { ordre: ['baie', 'fiche', 'vlan', 'ponts', 'journal'], largeurs: { baie: 12, fiche: 8, vlan: 4, ponts: 12, journal: 12 } };
 
 function lire() {
   try {
@@ -34,7 +34,12 @@ export function brancherDisposition(plan, bouton, apresChangement) {
 
   function appliquer() {
     // Blocs inconnus de la disposition enregistrée : ajoutés à la fin
-    for (const b of blocs()) if (!disposition.ordre.includes(b.dataset.bloc)) disposition.ordre.push(b.dataset.bloc);
+    // Blocs inconnus de la disposition enregistrée (nouveau bloc) : placés avant le journal
+    for (const b of blocs()) {
+      if (disposition.ordre.includes(b.dataset.bloc)) continue;
+      const i = disposition.ordre.indexOf('journal');
+      disposition.ordre.splice(i === -1 ? disposition.ordre.length : i, 0, b.dataset.bloc);
+    }
     for (const nom of disposition.ordre) {
       const bloc = blocDe(nom);
       if (!bloc) continue;

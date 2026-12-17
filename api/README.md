@@ -62,7 +62,12 @@ Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, tou
 | POST | `/api/switchs/:nom/config/apercu` | Édition de la running-config : `{ ancienne, nouvelle }` → lignes qui seraient envoyées | aucune |
 | POST | `/api/switchs/:nom/config` | Édition de la running-config : envoie **seulement les lignes changées** (409 si la config a changé depuis sa lecture) | lignes changées |
 | GET | `/api/switchs/:nom/debits` | Débits **en temps réel** : flux Server-Sent Events, un message toutes les `DEBITS_PERIODE_MS` (2 s), calculé sur les compteurs d'octets. Une session SSH reste ouverte par switch tant qu'une page le regarde | `show interfaces counters` |
+| GET | `/api/switchs/:nom/ponts` | Détecter les **ponts et boucles** : BPDU reçus sur un port d'accès, racine du spanning-tree passée derrière un port d'accès, plus de 2 adresses MAC sur un port (hub ou petit switch non géré), ports coupés (err-disabled) et protections en place. Les trunks et les ports protégés sont des liaisons : jamais signalés | `show interfaces status`, `show spanning-tree detail`, `show interfaces status err-disabled`, `show mac address-table dynamic`, `show running-config` |
+| POST | `/api/switchs/:nom/ponts/protection` | **Contrer** : `ports` (`"acces"` = tous les ports d'accès, ou une liste), `bpduguard`, `rootguard` (true/false), `stormControl` (% de broadcast, 0 = retirer), `portSecurity` (MAC max, 0 = retirer), `reactivationAuto` (secondes, 0 = jamais). Refusé sur un trunk ou un port protégé | `spanning-tree portfast` + `bpduguard enable`, `spanning-tree guard root`, `storm-control broadcast level` + `action shutdown`, `switchport port-security …`, `errdisable recovery …` |
+| POST | `/api/switchs/:nom/ponts/reactiver` | `{ "port": "Fa0/7" }` : remet en service un port coupé | `shutdown` puis `no shutdown` |
 | PATCH | `/api/switchs/:nom/systeme` | `hostname`, `gestion: { ip, masque }`, `passerelle`, `banniere` | `hostname`, `interface Vlan99` + `ip address`, `ip default-gateway`, `banner motd` |
+
+Pour essayer la détection sans matériel, le simulateur a un switch pirate sur Fa0/7 (il envoie des BPDU avec la priorité 4096 et prend la racine) et un petit switch non géré avec 4 PC sur Fa0/9.
 
 Les modifications ne sont **pas sauvegardées automatiquement** : appeler `/sauvegarder` pour qu'elles survivent à un redémarrage du switch.
 
@@ -159,6 +164,7 @@ api/
 │   ├── cisco/analyse.js         lecture des sorties "show" -> JSON
 │   ├── cisco/filtre.js          filtre des commandes de la console
 │   ├── cisco/difference.js      lignes changées entre deux running-config
+│   ├── cisco/ponts.js           détection des ponts et boucles, contre-mesures
 │   ├── switchs-ajoutes.js       switchs ajoutés depuis le web (data/, hors git)
 │   ├── debits.js                débits en temps réel (session SSH gardée ouverte)
 │   ├── ssh/connexion.js         connexion SSH (ssh2)

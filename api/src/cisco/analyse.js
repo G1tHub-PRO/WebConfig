@@ -184,3 +184,154 @@ export function analyserShowIntCounters(sortie) {
   }
   return ports;
 }
+
+// ------------------------------------------------------------------------
+// Ponts et boucles : spanning-tree, ports coupés (err-disabled), table MAC
+// ------------------------------------------------------------------------
+
+/** "FastEthernet0/7" -> "Fa0/7" (les noms courts servent de clé partout). */
+export function nomCourt(nom) {
+  return String(nom)
+    .replace(/^TenGigabitEthernet/i, 'Te')
+    .replace(/^GigabitEthernet/i, 'Gi')
+    .replace(/^FastEthernet/i, 'Fa');
+}
+
+/** "00:02:10" -> 130 secondes ; "1d02h" ou "2w1d" -> valeur approchée. */
+function dureeEnSecondes(texte) {
+  if (!texte) return null;
+  const hms = /^(\d+):(\d+):(\d+)$/.exec(texte);
+  if (hms) return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
+  let total = 0;
+  for (const [, n, unite] of texte.matchAll(/(\d+)([wdhm])/g)) {
+    total += Number(n) * { w: 604800, d: 86400, h: 3600, m: 60 }[unite];
+  }
+  return total || null;
+}
+
+/**
+ * "show spanning-tree detail" -> un résumé par VLAN et une entrée par (port, VLAN).
+ *
+ *  VLAN0001 is executing the ieee compatible Spanning Tree protocol
+ *   Bridge Identifier has priority 32768, sysid 1, address 0011.2233.4400
+ *   Current root has priority 4097, address 00aa.bb01.0700
+ *   Root port is 7 (FastEthernet0/7), cost of root path is 19
+ *   Number of topology changes 3 last change occurred 00:02:10 ago
+ *           from FastEthernet0/7
+ *
+ *  Port 7 (FastEthernet0/7) of VLAN0001 is root forwarding
+ *    Designated bridge has priority 4097, address 00aa.bb01.0700
+ *    BPDU: sent 12, received 3456
+ *
+ * Un port bloqué par Root Guard s'affiche "is broken  (Root Inconsistent)".
+ */
+export function analyserSpanningTreeDetail(sortie) {
+  const vlans = [];
+  const ports = [];
+  let vlan = null;
+  let port = null;
+  let attenteDepuis = false;
+  for (const ligne of sortie.split(/\r?\n/)) {
+    let m;
+    if ((m = /^\s*VLAN0*(\d+) is executing the (\S+) compatible Spanning Tree protocol/.exec(ligne))) {
+      vlan = {
+        vlan: Number(m[1]),
+        protocole: m[2], // ieee (PVST+) ou rstp (Rapid PVST+)
+        pont: null,
+        racine: { estRacine: false, priorite: null, adresse: null, portRacine: null },
+        changements: { nombre: null, ilYaSecondes: null, depuisPort: null },
+      };
+      vlans.push(vlan);
+      port = null;
+      continue;
+    }
+    if ((m = /^\s*Port \d+ \((\S+)\) of VLAN0*(\d+) is (.+?)\s*$/.exec(ligne))) {
+      const texte = m[3];
+      const casse = /broken|inconsistent/i.test(texte);
+      const [role, etatStp] = texte.split(/\s+/);
+      port = {
+        port: nomCourt(m[1]),
+        vlan: Number(m[2]),
+        role: casse ? 'casse' : role, // designated, root, alternate, backup, casse
+        etat: casse ? 'bloque' : (etatStp ?? null), // forwarding, blocking, listening, learning
+        raison: /\(([^)]+)\)/.exec(texte)?.[1] ?? null, // ex. "Root Inconsistent"
+        bpduEnvoyes: null,
+        bpduRecus: null,
+        pontDesigne: null,
+        portfast: false,
+        bpduguard: false,
+        rootguard: false,
+      };
+      ports.push(port);
+      continue;
+    }
+    if (port) {
+      if ((m = /BPDU: sent (\d+), received (\d+)/.exec(ligne))) {
+        port.bpduEnvoyes = Number(m[1]);
+        port.bpduRecus = Number(m[2]);
+      } else if ((m = /Designated bridge has priority (\d+), address (\S+)/.exec(ligne))) {
+        port.pontDesigne = { priorite: Number(m[1]), adresse: m[2] };
+      } else if (/portfast mode|edge port/i.test(ligne)) {
+        port.portfast = true;
+      } else if (/Bpdu guard is enabled/i.test(ligne)) {
+        port.bpduguard = true;
+      } else if (/Root guard is enabled/i.test(ligne)) {
+        port.rootguard = true;
+      }
+      continue;
+    }
+    if (!vlan) continue;
+    if ((m = /Bridge Identifier has priority (\d+), sysid (\d+), address (\S+)/.exec(ligne))) {
+      vlan.pont = { priorite: Number(m[1]) + Number(m[2]), adresse: m[3] };
+    } else if (/We are the root of the spanning tree/.test(ligne)) {
+      vlan.racine = { estRacine: true, priorite: vlan.pont?.priorite ?? null, adresse: vlan.pont?.adresse ?? null, portRacine: null };
+    } else if ((m = /Current root has priority (\d+), address (\S+)/.exec(ligne))) {
+      vlan.racine.priorite = Number(m[1]);
+      vlan.racine.adresse = m[2];
+    } else if ((m = /Root port is \d+ \((\S+)\)/.exec(ligne))) {
+      vlan.racine.portRacine = nomCourt(m[1]);
+    } else if ((m = /Number of topology changes (\d+)(?: last change occurred (\S+) ago)?/.exec(ligne))) {
+      vlan.changements.nombre = Number(m[1]);
+      vlan.changements.ilYaSecondes = dureeEnSecondes(m[2]);
+      attenteDepuis = true;
+      continue;
+    } else if (attenteDepuis && (m = /^\s*from (\S+)/.exec(ligne))) {
+      vlan.changements.depuisPort = nomCourt(m[1]);
+    }
+    attenteDepuis = false;
+  }
+  return { vlans, ports };
+}
+
+/**
+ * "show interfaces status err-disabled" -> port -> raison.
+ *   Port      Name               Status       Reason               Err-disabled Vlans
+ *   Fa0/7                        err-disabled bpduguard
+ * @returns {Map<string, string>}
+ */
+export function analyserErrDisabled(sortie) {
+  const ports = new Map();
+  for (const ligne of sortie.split(/\r?\n/)) {
+    const m = /^((?:Fa|Gi|Te)\d+(?:\/\d+){1,2})\s.*?\berr-disabled\s+(\S+)/.exec(ligne);
+    if (m) ports.set(m[1], m[2]);
+  }
+  return ports;
+}
+
+/**
+ * "show mac address-table dynamic" -> port -> adresses MAC apprises.
+ *   Vlan    Mac Address       Type        Ports
+ *     10    0050.7966.6800    DYNAMIC     Fa0/1
+ * @returns {Map<string, { vlan: number, mac: string }[]>}
+ */
+export function analyserTableMac(sortie) {
+  const ports = new Map();
+  for (const ligne of sortie.split(/\r?\n/)) {
+    const m = /^\s*(\d+)\s+([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})\s+\S+\s+((?:Fa|Gi|Te)\d+(?:\/\d+){1,2})\s*$/i.exec(ligne);
+    if (!m) continue;
+    const liste = ports.get(m[3]) ?? [];
+    liste.push({ vlan: Number(m[1]), mac: m[2].toLowerCase() });
+    ports.set(m[3], liste);
+  }
+  return ports;
+}
