@@ -48,7 +48,7 @@ Les modifications ne sont **pas** sauvegardées automatiquement : un compteur or
 ## Fonctionnement
 
 ```
-navigateur ──HTTP──> Apache :80 ──> serveur web Node :8080 ──> serveur API :3000 ──SSH──> switchs
+navigateur ──HTTPS──> Apache :443 ──> serveur web Node :8080 ──> serveur API :3000 ──SSH──> switchs
                      (reverse proxy)  (pages + relais /api)
 ```
 
@@ -56,11 +56,12 @@ Le navigateur ne parle qu'au serveur web. Celui-ci :
 
 1. sert les fichiers de `public/` ;
 2. relaie les appels `/api/...` vers le serveur API, **seulement** pour les routes prévues (liste blanche dans [`src/app.js`](src/app.js)) ;
-3. ajoute la clé d'API si elle est configurée : elle reste sur le serveur, jamais dans la page.
+3. ajoute la clé d'API si elle est configurée : elle reste sur le serveur, jamais dans la page ;
+4. vérifie la connexion et le rôle (admin ou utilisateur) avant de relayer quoi que ce soit.
 
 ## Installation
 
-Guide pas à pas (Node + Apache en reverse proxy, démarrage automatique) : [docs/installation-web.md](../docs/installation-web.md).
+Sur le serveur : `./install.sh` à la racine du projet, voir [docs/installation.md](../docs/installation.md).
 
 En résumé :
 
@@ -68,6 +69,7 @@ En résumé :
 cd web
 npm install
 cp .env.example .env    # API_URL=http://127.0.0.1:3000 par défaut
+npm run compte -- ajouter admin admin   # premier compte (mot de passe demandé)
 npm start               # http://127.0.0.1:8080
 ```
 
@@ -135,5 +137,9 @@ Pour ajouter une fonction : la route dans l'API d'abord, puis l'autoriser dans `
 - Seules les routes de l'API prévues passent ; les autres reçoivent une 404 sans que l'API soit appelée.
 - La page ne charge que ses propres fichiers (en-tête `Content-Security-Policy`), aucune police ni script externe : elle marche sans Internet.
 - Le texte venant des switchs (descriptions, config) est toujours inséré comme texte, jamais comme HTML.
-- Le mot de passe d'un switch ajouté passe du navigateur à l'API **une seule fois** puis reste sur le serveur API ; il n'est jamais réaffiché. Tant que le site est en HTTP, il circule en clair sur le réseau de la salle : passer Apache en HTTPS si le réseau n'est pas de confiance.
-- **Il n'y a pas de compte utilisateur** : toute personne qui ouvre la page peut configurer les switchs. Si la page doit être accessible à d'autres que l'équipe, ajouter au minimum une authentification Apache (voir le guide d'installation).
+- Le mot de passe d'un switch ajouté passe du navigateur à l'API **une seule fois**, en HTTPS, puis reste sur le serveur API ; il n'est jamais réaffiché.
+- **Connexion obligatoire** ([`src/comptes.js`](src/comptes.js), [`src/sessions.js`](src/sessions.js)) : mots de passe en empreinte scrypt dans `data/comptes.json` (droits `600`), blocage 15 min après 5 essais ratés, cookie `HttpOnly` + `SameSite=Strict` (+ `Secure` en HTTPS), fin de session après 30 min sans activité.
+- **Deux rôles** : chaque route relayée a un rôle minimum dans `ROUTES_AUTORISEES`. Un utilisateur règle les ports et fait `write memory` ; console, config, VLAN, boucles, switchs et comptes sont réservés à l'admin.
+- **Requêtes d'un autre site refusées** (`Origin`, `Sec-Fetch-Site`, corps JSON obligatoire).
+- Comptes en ligne de commande : `npm run compte -- lister | ajouter <nom> [admin|utilisateur] | mot-de-passe <nom> | supprimer <nom>`.
+- Rapport complet : [docs/securite.md](../docs/securite.md).
