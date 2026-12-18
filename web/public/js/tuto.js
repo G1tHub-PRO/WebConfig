@@ -5,29 +5,43 @@
 
 import { el } from './dom.js';
 
-const CLE_VU = 'webconfig.tuto-vu';
+// Nouvelle clé à chaque grosse mise à jour du tuto : tout le monde le revoit une fois.
+const CLE_VU = 'webconfig.tuto-vu-2';
 
 // Chaque étape : l'élément à montrer (sélecteur CSS), un titre et un texte.
+// Le texte peut changer selon le rôle : { admin: '...', utilisateur: '...' }.
+// 4e valeur 'admin' : étape montrée seulement à l'admin.
 // Une étape dont l'élément n'est pas affiché est sautée.
 const ETAPES = [
-  ['.titre', 'Bienvenue', "WebConfig dessine la baie réseau vue de face. Ce tuto montre chaque élément qu'on peut utiliser. Touche F1 pour le revoir."],
+  ['.titre', 'Bienvenue', {
+    admin: "WebConfig dessine la baie réseau vue de face. Tu es connecté en admin : tu peux tout faire, y compris gérer les comptes. Ce tuto montre chaque élément utilisable. Touche F1 pour le revoir.",
+    utilisateur: "WebConfig dessine la baie réseau vue de face. Avec un compte utilisateur, tu peux tout voir, régler les ports et sauvegarder. La console, les VLAN, les boucles et l'ajout de switch sont réservés à l'admin. Touche F1 pour revoir ce tuto.",
+  }],
   ['.unite--active .facade', 'Le switch', "Sa façade, telle qu'il la décrit : nombre de ports, uplinks, port console. Les ports impairs sont en haut, les pairs en bas."],
   ['.unite--active .ruban--nom', 'Nom du switch', 'Cliquer sur cette étiquette affiche la fiche du switch : modèle, version IOS, n° de série, uptime.'],
-  ['.unite--active .port[data-port]', 'Un port', 'Cliquer un port ouvre sa fiche (débit, erreurs) et ses réglages. Ctrl + clic ajoute des ports à la sélection pour les régler ensemble.'],
-  ['.unite--active .leds-systeme', 'LED et bouton MODE', "SYST clignote pendant le dialogue SSH, orange si le switch ne répond pas. MODE change ce que montrent les LED de port : état, duplex ou vitesse."],
+  ['.unite--active .port[data-port]', 'Un port', 'Cliquer un port ouvre sa fiche (débit en temps réel, erreurs) et ses réglages : VLAN, description, activé ou coupé. Ctrl + clic ajoute des ports à la sélection pour les régler ensemble. Les ports protégés (lien du serveur, uplink) ne se règlent pas.'],
+  ['.unite--active .leds-systeme', 'LED et bouton MODE', "SYST clignote pendant le dialogue avec le switch, orange s'il ne répond pas. MODE change ce que montrent les LED de port : état, duplex ou vitesse."],
   ['.unite--active .passe-cables--bas', 'Les cordons', 'Chaque port relié a un cordon de la couleur de son VLAN. Blanc rayé : port en trunk.'],
-  ['.unite--active .port-console', 'Port CONSOLE', 'Ouvre la configuration du switch. Quatre onglets : lire la running-config, la modifier directement (seules les lignes changées sont envoyées), taper des commandes IOS (les commandes dangereuses sont bloquées), et les réglages : nom, IP de gestion, passerelle, bannière.'],
-  ['.emplacement-vide', 'Ajouter un switch', "L'emplacement vide en bas de la baie : donner l'IP, l'utilisateur et le mot de passe du switch, en SSH ou en Telnet. WebConfig vérifie la connexion avant de l'ajouter."],
-  ['#bouton-inaccessibles', 'Switchs inaccessibles', "Les switchs qui ne répondent pas en SSH sont cachés. Ce bouton les montre, avec l'erreur."],
+  ['.unite--active .port-console', 'Port CONSOLE', 'Ouvre la configuration du switch. Quatre onglets : lire la running-config, la modifier directement (seules les lignes changées sont envoyées), taper des commandes IOS (les commandes dangereuses sont bloquées), et les réglages : nom, IP de gestion, passerelle, bannière.', 'admin'],
+  ['.emplacement-vide', 'Ajouter un switch', "L'emplacement vide en bas de la baie : donner l'IP, l'utilisateur et le mot de passe du switch, en SSH ou en Telnet. WebConfig vérifie la connexion avant de l'ajouter. Le switch doit être préparé avant : voir Doc, « Préparer un switch ».", 'admin'],
+  ['#bouton-inaccessibles', 'Switchs inaccessibles', "Les switchs qui ne répondent pas sont cachés. Ce bouton les montre, avec l'erreur."],
   ['#recherche', 'Recherche', 'Trouver un port par son numéro, son VLAN (vlan 10) ou sa description. Raccourci : touche /.'],
   ['#bouton-relire', 'Relire les ports', "Relit l'état des ports tout de suite (sinon c'est fait toutes les 30 secondes)."],
   ['#bouton-sauver', 'write memory', "Enregistre la configuration dans le switch pour qu'elle survive à un redémarrage. Il faut maintenir le bouton appuyé une seconde."],
   ['[data-bloc="fiche"]', 'La fiche', 'Les détails du switch ou du port choisi, et le formulaire pour le régler. Les commandes IOS envoyées sont montrées avant.'],
-  ['[data-bloc="vlan"]', 'Les VLAN', "Les VLAN du switch. Cliquer la bobine d'un VLAN pour choisir sa couleur de cordon. La croix supprime le VLAN (maintenir appuyé). Le formulaire du bas crée un VLAN."],
-  ['[data-bloc="ponts"]', 'Ponts et boucles', "Repère les boucles : deux câbles vers le même switch, ou un port coupé par le switch à cause d'une boucle. Le bouton coupe le câble en trop (maintenir appuyé). Les ports concernés sont marqués sur la façade."],
+  ['[data-bloc="vlan"]', 'Les VLAN', {
+    admin: "Les VLAN du switch. Cliquer la bobine d'un VLAN pour choisir sa couleur de cordon. La croix supprime le VLAN (maintenir appuyé). Le formulaire du bas crée un VLAN.",
+    utilisateur: "Les VLAN du switch. Cliquer la bobine d'un VLAN pour choisir sa couleur de cordon. Créer ou supprimer un VLAN est réservé à l'admin.",
+  }],
+  ['[data-bloc="ponts"]', 'Boucles', "Repère les boucles : deux câbles vers le même switch, ou un port coupé par le switch à cause d'une boucle. Le bouton coupe le câble en trop (maintenir appuyé). Les ports concernés sont marqués sur la façade.", 'admin'],
   ['[data-bloc="journal"]', 'Le journal', 'Tout ce qui a été fait, écrit comme les messages syslog du switch.'],
   ['#choix-theme', 'Thème', "Sombre, clair, ou comme l'appareil."],
   ['#bouton-disposition', 'Disposition', "Déplacer les blocs de la page et choisir leur largeur. C'est gardé dans ce navigateur."],
+  ['a[href="doc.html"]', 'Documentation', "Le mode d'emploi complet, le guide pour préparer un switch avant de l'ajouter, et le dépannage."],
+  ['#bouton-compte', 'Ton compte', {
+    admin: "Changer ton mot de passe, créer ou supprimer les comptes de l'équipe (admin ou utilisateur), et te déconnecter. La session se ferme seule après 30 minutes sans activité.",
+    utilisateur: 'Changer ton mot de passe et te déconnecter. La session se ferme seule après 30 minutes sans activité.',
+  }],
   ['#bouton-aide', 'Aide', 'Relance ce tuto. Raccourci : F1.'],
 ];
 
@@ -35,9 +49,14 @@ let ouvert = null; // { index, etapes, voile, bulle, cadre }
 
 /** Étapes dont l'élément est visible en ce moment. */
 function etapesVisibles() {
-  return ETAPES.map(([selecteur, titre, texte]) => ({ cible: document.querySelector(selecteur), titre, texte })).filter(
-    (e) => e.cible && e.cible.getClientRects().length > 0,
-  );
+  const role = document.documentElement.dataset.role === 'admin' ? 'admin' : 'utilisateur';
+  return ETAPES.filter(([, , , reserve]) => !reserve || reserve === role)
+    .map(([selecteur, titre, texte]) => ({
+      cible: document.querySelector(selecteur),
+      titre,
+      texte: typeof texte === 'string' ? texte : texte[role],
+    }))
+    .filter((e) => e.cible && e.cible.getClientRects().length > 0);
 }
 
 function fermer() {
