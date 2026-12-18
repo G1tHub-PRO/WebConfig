@@ -49,6 +49,20 @@ Guide complet (questions de l'installeur, certificat, comptes, mise à jour, dé
 
 Mettre à jour : `cd ~/WebConfig && git pull && ./install.sh` (les réglages, comptes et switchs ajoutés sont gardés).
 
+### Démarrer et arrêter
+
+L'installeur crée deux services, `webconfig-api` et `webconfig-web`, qui démarrent avec la machine :
+
+```bash
+sudo systemctl stop webconfig-api webconfig-web      # arrêter
+sudo systemctl start webconfig-api webconfig-web     # démarrer
+systemctl status webconfig-api webconfig-web         # voir s'ils tournent
+sudo systemctl disable --now webconfig-api webconfig-web   # arrêter et ne plus démarrer avec la machine
+sudo systemctl enable --now webconfig-api webconfig-web    # remettre le démarrage automatique
+```
+
+Relancer `./install.sh` remet le démarrage automatique. Détails : [docs/installation.md](docs/installation.md#8-démarrer-et-arrêter-webconfig), ou dans le site, **Doc → Démarrer, arrêter**.
+
 ## Architecture
 
 ![Diagramme de déploiement](docs/images/deploiement.png)
