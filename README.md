@@ -9,16 +9,22 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 | Configuration de base des switchs (SSH, VLAN 99) | ✅ Prête | [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) |
 | Serveur API Node.js (6 API + simulateur de switch + tests) | ✅ Prêt | [`api/`](api/) |
 | Serveur Web Node.js (interface utilisateur) | ✅ Prêt | [`web/`](web/) |
+| Connexion admin / utilisateur | ✅ Prête | [`web/`](web/) |
+| Documentation dans le site (+ préparer un switch) | ✅ Prête | bouton **Doc** du site |
+| HTTPS, installeur, guide d'installation | ✅ Prêts | [`install.sh`](install.sh), [`docs/installation.md`](docs/installation.md) |
+| Test de sécurité | ✅ Fait | [`docs/securite.md`](docs/securite.md) |
 
 ## Sommaire
 
+- [Installer en production](#installer-en-production)
 - [Architecture](#architecture)
 - [Plan d'adressage](#plan-dadressage)
 - [Cas d'utilisation](#cas-dutilisation)
+- [Comptes et droits](#comptes-et-droits)
 - [API](#api)
 - [Fonctionnement détaillé](#fonctionnement-détaillé)
 - [Organisation du serveur API](#organisation-du-serveur-api)
-- [Démarrage rapide](#démarrage-rapide)
+- [Développer](#développer)
 - [Sécurité](#sécurité)
 - [Structure du dépôt](#structure-du-dépôt)
 - [Modifier les diagrammes](#modifier-les-diagrammes)
@@ -26,16 +32,36 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 - [Contribuer](#contribuer)
 - [Licence](#licence)
 
+## Installer en production
+
+Sur le serveur LAMP (Debian ou Ubuntu, Apache déjà installé), après avoir [préparé les switchs](#1-préparer-les-switchs) :
+
+```bash
+cd ~
+git clone https://github.com/G1tHub-PRO/WebConfig.git
+cd WebConfig
+./install.sh
+```
+
+L'installeur installe l'API et le site, génère la clé d'API, demande le mot de passe du compte **admin**, crée le certificat HTTPS et ajoute WebConfig à Apache sans toucher aux autres sites. Le site s'ouvre ensuite sur `https://172.20.220.10/webconfig/`.
+
+Guide complet (questions de l'installeur, certificat, comptes, mise à jour, dépannage, sauvegarde, désinstallation) : **[docs/installation.md](docs/installation.md)**.
+
+Mettre à jour : `cd ~/WebConfig && git pull && ./install.sh` (les réglages, comptes et switchs ajoutés sont gardés).
+
 ## Architecture
 
 ![Diagramme de déploiement](docs/images/deploiement.png)
 
 | Élément | Rôle |
 |---|---|
-| **Poste client** | L'utilisateur ouvre l'application dans son navigateur. |
-| **Serveur Web (Node.js)** | Fournit l'interface web et appelle le serveur API. Le navigateur ne parle jamais directement à l'API. |
-| **Serveur API (Node.js)** | Reçoit les demandes en HTTP/JSON, se connecte aux switchs en SSH, envoie les commandes IOS et renvoie les résultats en JSON. |
+| **Poste client** | L'utilisateur ouvre le site dans son navigateur, en HTTPS, et se connecte avec son compte. |
+| **Apache** (déjà sur le serveur LAMP) | Porte d'entrée sur le port 443 : chiffre la connexion (HTTPS), redirige `http://` vers `https://` et relaie `/webconfig/` vers le serveur web. |
+| **Serveur Web (Node.js)** | Sert les pages, gère les comptes et les sessions, vérifie les droits de chaque demande, puis l'envoie au serveur API. N'écoute que sur `127.0.0.1:8080`. |
+| **Serveur API (Node.js)** | Reçoit les demandes en HTTP/JSON (avec la clé d'API), se connecte aux switchs en SSH ou en Telnet, envoie les commandes IOS et renvoie les résultats en JSON. N'écoute que sur `127.0.0.1:3000`. |
 | **Switchs Cisco 2960 Plus** | 24 ports FastEthernet + 2 ports Gigabit, IOS 15 avec image k9 (SSH). Administrés par le VLAN 99. |
+
+Les trois logiciels tournent sur la même machine : de l'extérieur, on ne peut joindre que Apache.
 
 ## Plan d'adressage
 
@@ -44,8 +70,7 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 | Adresse | Machine |
 |---|---|
 | `172.20.1.1` | Passerelle (existante) |
-| `172.20.220.10` | Serveur API (port 3000) |
-| `172.20.220.20` | Serveur Web (pour l'instant sur la même machine que l'API, en `.10`, derrière Apache) |
+| `172.20.220.10` | Serveur LAMP : site en HTTPS (`https://172.20.220.10/webconfig/`), serveur web et API en local |
 | `172.20.220.11` | SW1 (interface VLAN 99) |
 | `172.20.220.12` | SW2 (interface VLAN 99) |
 | `172.20.220.13` à `.19` | Switchs suivants |
@@ -55,6 +80,23 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 
 ![Diagramme de cas d'utilisation](docs/images/cas-utilisation.png)
 
+## Comptes et droits
+
+Il faut se connecter pour ouvrir le site. Il y a deux rôles :
+
+| | Utilisateur | Admin |
+|---|:---:|:---:|
+| Voir la baie, les infos, les débits en temps réel | ✅ | ✅ |
+| Régler un port non protégé (VLAN, description, shutdown) | ✅ | ✅ |
+| Sauvegarder (`write memory`) | ✅ | ✅ |
+| Console IOS, édition de la running-config, réglages du switch | | ✅ |
+| Créer ou supprimer un VLAN | | ✅ |
+| Détecter et couper les boucles | | ✅ |
+| Ajouter ou retirer un switch | | ✅ |
+| Gérer les comptes du site | | ✅ |
+
+Le compte admin est créé par l'installeur. L'admin crée les autres comptes depuis le site (bouton du compte, en haut à droite) ou en ligne de commande : `cd web && npm run compte -- ajouter <nom> utilisateur`.
+
 ## API
 
 `:nom` est le nom du switch (`SW1`, `SW2`…). En production, l'API n'écoute que sur `127.0.0.1` et demande la clé `X-API-Key` générée par l'installeur (voir [api/README.md](api/README.md)).
@@ -62,11 +104,17 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 | API | Route | Commandes IOS utilisées |
 |---|---|---|
 | Liste des switchs | `GET /api/switchs` | aucune |
+| Ajouter / retirer un switch | `POST /api/switchs`, `DELETE /api/switchs/:nom` | connexion de test |
 | Voir les infos | `GET /api/switchs/:nom/infos` | `show version`, `show ip interface brief`, `show vlan brief` |
 | Voir la configuration | `GET /api/switchs/:nom/config` | `show running-config` |
 | Vitesse et utilisation des ports | `GET /api/switchs/:nom/ports` | `show interfaces status`, `show interfaces` |
-| Créer un VLAN | `POST /api/switchs/:nom/vlans` | `vlan <id>`, `name <nom>` |
+| Débits en temps réel | `GET /api/switchs/:nom/debits` (flux) | `show interfaces` |
+| Créer / supprimer un VLAN | `POST /api/switchs/:nom/vlans`, `DELETE /api/switchs/:nom/vlans/:id` | `vlan <id>`, `name <nom>`, `no vlan <id>` |
 | Configurer une interface | `PATCH /api/switchs/:nom/interfaces` | `interface <port>`, `switchport …`, `description …`, `shutdown` / `no shutdown` |
+| Console IOS | `POST /api/switchs/:nom/commandes` | les commandes tapées (filtrées) |
+| Modifier la running-config | `POST /api/switchs/:nom/config/apercu`, `POST /api/switchs/:nom/config` | les lignes modifiées (filtrées) |
+| Réglages du switch | `PATCH /api/switchs/:nom/systeme` | `hostname`, `ip address`, `ip default-gateway`, `banner motd` |
+| Boucles | `GET /api/switchs/:nom/ponts`, `POST /api/switchs/:nom/ponts/reactiver` | `show spanning-tree detail`, `shutdown` / `no shutdown` |
 | Sauvegarder | `POST /api/switchs/:nom/sauvegarder` | `write memory` |
 
 Les modifications ne sont pas sauvegardées automatiquement : il faut appeler `/sauvegarder` pour qu'elles survivent à un redémarrage du switch.
@@ -93,17 +141,15 @@ Exemples, format JSON des réponses et codes d'erreur : [api/README.md](api/READ
 
 Pour ajouter une API : une fonction dans `cisco/commandes.js`, si besoin une fonction d'analyse dans `cisco/analyse.js`, la route dans `routes/switchs.js`, et un test dans `api/test/`.
 
-## Démarrage rapide
+## Développer
 
 ### 1. Préparer les switchs
 
-Se connecter en console (9600 bauds) et coller le bloc de [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) après avoir remplacé les valeurs d'exemple (nom, IP, mots de passe). Le fichier liste aussi les vérifications à faire.
+Se connecter en console (9600 bauds) et coller le bloc de [`config/switch-cisco-2960-plus.txt`](config/switch-cisco-2960-plus.txt) après avoir remplacé les valeurs d'exemple (nom, IP, mots de passe). Le guide pas à pas, avec les vérifications, est aussi dans le site : **Doc → Préparer un switch**.
 
 ### 2. Lancer le serveur API
 
-**Mise en production : [docs/installation.md](docs/installation.md).** Sur le serveur LAMP, `./install.sh` installe l'API et le site d'un coup, crée le compte admin et le certificat HTTPS ; la page s'ouvre sur `https://172.20.220.10/webconfig/`.
-
-Pour développer, avec Node.js 20 ou plus récent :
+Avec Node.js 20 ou plus récent :
 
 ```bash
 cd api
@@ -134,15 +180,16 @@ La page dessine la baie : la façade de chaque switch, ses LED de port et un cor
 cd web
 npm install
 cp .env.example .env
-npm start              # http://127.0.0.1:8080
+npm run compte -- ajouter admin admin   # premier compte, le mot de passe est demandé
+npm start                               # http://127.0.0.1:8080
 ```
 
-Mode d'emploi : [web/README.md](web/README.md), et la documentation complète dans le site (bouton **Doc**). En développement, créer d'abord un compte : `npm run compte -- ajouter admin admin`. Installation sur le serveur : [docs/installation.md](docs/installation.md).
+Mode d'emploi : [web/README.md](web/README.md). La documentation complète est dans le site (bouton **Doc**).
 
 ## Sécurité
 
-- **Mots de passe** : uniquement dans `api/.env`, qui est ignoré par Git. Ne jamais commiter de vrai mot de passe, ni dans le `.env` ni dans la config des switchs.
-- **Connexion au site** : obligatoire. Compte **admin** (tout, y compris la gestion des comptes) et comptes **utilisateur** (régler les ports et `write memory`, sans console, édition de config, VLAN, boucles ni ajout de switch). Les droits sont vérifiés par le serveur.
+- **Mots de passe** : ceux des switchs uniquement dans `api/.env` et `api/data/`, ignorés par Git (droits `600`). Ne jamais commiter de vrai mot de passe : le dépôt est public.
+- **Connexion au site** : obligatoire, avec les [deux rôles](#comptes-et-droits). Les droits sont vérifiés par le serveur, pas seulement cachés dans la page. Mots de passe des comptes en empreinte scrypt, blocage 15 minutes après 5 essais ratés, session fermée après 30 minutes sans activité.
 - **HTTPS** : l'installeur crée un certificat et Apache redirige `http://` vers `https://`.
 - **Clé d'API** : l'API n'écoute que sur `127.0.0.1` et l'installeur génère une clé partagée avec le site.
 - **Rapport du test de sécurité** (failles trouvées, corrigées, risques restants) : [docs/securite.md](docs/securite.md).
