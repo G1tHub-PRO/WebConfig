@@ -8,6 +8,7 @@
 import { el } from './dom.js';
 import { couleurVlan } from './couleurs.js';
 import { maintenirPourConfirmer } from './interactions.js';
+import { INVITES, modeApres, suggerer } from './suggestions.js';
 
 const ONGLETS = [
   ['lire', 'Lire'],
@@ -25,9 +26,10 @@ const ONGLETS = [
  * @param {(nom: string) => void} o.apresModification  compte la modif et relit le switch
  * @param {(nom: string, port: string) => void} o.ouvrirPort
  * @param {() => object} o.protections  { vlanGestion, ... }
+ * @param {(nom: string) => {ports: string[], vlans: object[]}} o.contexte  ports et VLAN connus du switch (suggestions)
  * @returns {(nom: string, onglet?: string) => void}  ouvre la console
  */
-export function creerConsole({ dialogue, api, avecSsh, journal, apresModification, ouvrirPort, protections }) {
+export function creerConsole({ dialogue, api, avecSsh, journal, apresModification, ouvrirPort, protections, contexte }) {
   const titre = dialogue.querySelector('#console-titre');
   const barre = dialogue.querySelector('#console-onglets');
   const panneau = dialogue.querySelector('#console-panneau');
@@ -38,13 +40,15 @@ export function creerConsole({ dialogue, api, avecSsh, journal, apresModificatio
   async function lireConfig() {
     etat.config = null;
     etat.erreur = null;
-    afficher();
+    // L'onglet Commandes n'affiche pas la config : on ne le redessine pas, sinon le texte
+    // en cours de frappe serait perdu quand la lecture se termine
+    if (etat.onglet !== 'commandes') afficher();
     try {
       etat.config = (await avecSsh(etat.nom, () => api.config(etat.nom))).config;
     } catch (err) {
       etat.erreur = err.message;
     }
-    afficher();
+    if (etat.onglet !== 'commandes') afficher();
   }
 
   function choisirOnglet(id) {
@@ -197,7 +201,7 @@ export function creerConsole({ dialogue, api, avecSsh, journal, apresModificatio
     };
     if (etat.historique.length === 0) {
       etat.historique.push({
-        texte: '! Permis : show, ping, traceroute, configure terminal puis la config.\n! Bloqués : reload, erase, copy, write, username, enable, line, crypto...\n! Ports et VLAN protégés intouchables. Ctrl + Entrée pour envoyer.',
+        texte: '! Permis : show, ping, traceroute, configure terminal puis la config.\n! Bloqués : reload, erase, copy, write, username, enable, line, crypto...\n! Ports et VLAN protégés intouchables. Ctrl + Entrée pour envoyer.\n! Suggestions pendant la frappe : Tab pour compléter, flèches pour choisir.',
         classe: 'ligne-config--sep',
       });
     }
@@ -212,17 +216,113 @@ export function creerConsole({ dialogue, api, avecSsh, journal, apresModificatio
       'aria-label': 'Commandes IOS, une par ligne',
     });
     const bouton = el('button', { type: 'submit', class: 'bouton bouton--fort' }, 'Envoyer');
+    const invite = el('span', { class: 'console__prompt' }, `${etat.nom}#`);
+    const liste = el('div', { class: 'suggestions', role: 'listbox', id: 'console-suggestions', hidden: true });
     const form = el(
       'form',
       { class: 'console__ligne' },
-      el('span', { class: 'console__prompt' }, `${etat.nom}#`),
-      saisie,
+      invite,
+      el('div', { class: 'console__zone' }, liste, saisie),
       bouton,
     );
+    saisie.setAttribute('aria-controls', 'console-suggestions');
+    saisie.setAttribute('aria-autocomplete', 'list');
+
+    // ---- Suggestions pendant la frappe
+    const propositions = { options: [], choix: 0, debut: 0 };
+
+    function contexteSwitch() {
+      const p = protections() ?? {};
+      return { ...(contexte?.(etat.nom) ?? {}), protegees: p.interfaces ?? [], vlansProteges: p.vlans ?? [] };
+    }
+
+    function majSuggestions() {
+      const avant = saisie.value.slice(0, saisie.selectionStart);
+      // L'invite suit le mode de la ligne où se trouve le curseur, comme sur le switch
+      invite.textContent = `${etat.nom}${INVITES[modeApres(avant.split('\n').slice(0, -1))]}`;
+      if (document.activeElement !== saisie || saisie.selectionStart !== saisie.selectionEnd) return fermerSuggestions();
+      const r = suggerer(avant, contexteSwitch());
+      propositions.options = r.options;
+      propositions.debut = r.debut;
+      propositions.choix = Math.min(propositions.choix, Math.max(0, r.options.length - 1));
+      if (!r.options.length && !r.syntaxe) return fermerSuggestions();
+      liste.replaceChildren(
+        ...(r.syntaxe ? [el('p', { class: 'suggestions__syntaxe' }, r.syntaxe)] : []),
+        ...r.options.map((o, i) =>
+          el(
+            'div',
+            {
+              class: `suggestions__option${i === propositions.choix ? ' suggestions__option--choisie' : ''}${o.protege ? ' suggestions__option--protege' : ''}`,
+              role: 'option',
+              id: `suggestion-${i}`,
+              'aria-selected': String(i === propositions.choix),
+              onmousedown: (e) => {
+                e.preventDefault(); // garder le focus dans la saisie
+                accepter(i);
+              },
+            },
+            el('span', { class: 'suggestions__mot' }, el('b', {}, o.texte.slice(0, r.partiel.length)), o.texte.slice(r.partiel.length)),
+            el('span', { class: 'suggestions__aide' }, o.aide ?? ''),
+          ),
+        ),
+      );
+      liste.hidden = false;
+      if (r.options.length) saisie.setAttribute('aria-activedescendant', `suggestion-${propositions.choix}`);
+      else saisie.removeAttribute('aria-activedescendant');
+      liste.querySelector('.suggestions__option--choisie')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function fermerSuggestions() {
+      liste.hidden = true;
+      propositions.options = [];
+      saisie.removeAttribute('aria-activedescendant');
+    }
+
+    /** Remplace le mot en cours par la suggestion, puis une espace si la commande continue. */
+    function accepter(i) {
+      const o = propositions.options[i];
+      if (!o) return;
+      const curseur = saisie.selectionStart;
+      const avant = saisie.value.slice(0, propositions.debut) + o.texte + (o.suite ? ' ' : '');
+      saisie.value = avant + saisie.value.slice(curseur).replace(/^\S*/, '');
+      saisie.setSelectionRange(avant.length, avant.length);
+      propositions.choix = 0;
+      majSuggestions();
+    }
+
+    saisie.addEventListener('input', () => {
+      propositions.choix = 0;
+      majSuggestions();
+    });
+    saisie.addEventListener('click', majSuggestions);
+    saisie.addEventListener('focus', majSuggestions);
+    saisie.addEventListener('blur', fermerSuggestions);
+
     saisie.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
+        fermerSuggestions();
         form.requestSubmit();
+        return;
+      }
+      const ouverte = !liste.hidden && propositions.options.length > 0;
+      if (e.key === 'Tab' && ouverte && !e.shiftKey) {
+        e.preventDefault();
+        accepter(propositions.choix);
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ouverte) {
+        e.preventDefault();
+        const nb = propositions.options.length;
+        propositions.choix = (propositions.choix + (e.key === 'ArrowDown' ? 1 : nb - 1)) % nb;
+        majSuggestions();
+      } else if (e.key === 'Escape' && !liste.hidden) {
+        e.preventDefault(); // ferme la liste, pas la fenêtre
+        e.stopPropagation();
+        fermerSuggestions();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+        requestAnimationFrame(majSuggestions);
+      } else if (e.key === 'Enter') {
+        // Nouvelle ligne : le mode peut changer (conf t, int ...), on recalcule après la frappe
+        requestAnimationFrame(majSuggestions);
       }
     });
     form.addEventListener('submit', async (e) => {
@@ -237,6 +337,7 @@ export function creerConsole({ dialogue, api, avecSsh, journal, apresModificatio
           if (s) etat.historique.push({ texte: s });
         }
         saisie.value = '';
+        invite.textContent = `${etat.nom}#`;
         // Entrée en config : la running-config a pu changer
         if (resultats.some(({ commande }) => /^conf/i.test(commande))) {
           journal.notif('CONFIG', 'CONSOLE', `${etat.nom} : ${resultats.length} commande(s) envoyée(s) depuis la console`);

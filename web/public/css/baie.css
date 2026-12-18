@@ -1458,6 +1458,50 @@ input[type="range"] { accent-color: var(--attention); }
   background: #15181b;
 }
 .console__prompt { padding-top: 7px; font: 600 .75rem var(--mono); color: #a9d4f4; }
+/* Zone de saisie + suggestions (au-dessus, comme la barre de commande d'un jeu) */
+.console__zone { position: relative; min-width: 0; }
+.suggestions {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  z-index: 2;
+  min-width: min(100%, 340px);
+  max-width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 3px 0;
+  border: 1px solid #3b4046;
+  background: rgb(8 9 11 / .94);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .45);
+  font: .75rem/1.45 var(--mono);
+}
+.suggestions[hidden] { display: none; }
+.suggestions__syntaxe {
+  margin: 0;
+  padding: 2px 10px 4px;
+  border-bottom: 1px solid #2a2e33;
+  color: #7d858d;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.suggestions__option {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 1px 10px;
+  color: #c9cdd1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.suggestions__mot b { color: #fff; font-weight: 700; }
+.suggestions__aide { color: #6f777e; overflow: hidden; text-overflow: ellipsis; }
+.suggestions__option--choisie { background: #23282d; color: #ffd84d; }
+.suggestions__option--choisie .suggestions__mot b { color: #ffd84d; }
+.suggestions__option--choisie .suggestions__mot::before { content: '› '; }
+.suggestions__option:not(.suggestions__option--choisie) .suggestions__mot::before { content: '  '; white-space: pre; }
+.suggestions__option--protege, .suggestions__option--protege .suggestions__aide { color: #e0795b; }
+
 .console__saisie {
   width: 100%;
   padding: 6px 8px;
