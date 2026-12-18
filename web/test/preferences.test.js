@@ -6,30 +6,28 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { creerApp } from '../src/app.js';
 import { lireConfig } from '../src/config.js';
+import { demarrer } from './aide.js';
 
 describe('préférences : couleurs des VLAN', () => {
-  let dossier, fichier, serveur, url;
+  let dossier, fichier, web, url;
 
   before(async () => {
     dossier = await mkdtemp(join(tmpdir(), 'webconfig-'));
     fichier = join(dossier, 'sous-dossier', 'preferences.json');
     const config = { ...lireConfig({}), fichierPreferences: fichier };
-    await new Promise((ok) => {
-      serveur = creerApp(config, async () => { throw new Error('API non utilisée'); }).listen(0, '127.0.0.1', ok);
-    });
-    url = `http://127.0.0.1:${serveur.address().port}/preferences/couleurs-vlan`;
+    web = await demarrer(config, async () => { throw new Error('API non utilisée'); });
+    url = `${web.url}/preferences/couleurs-vlan`;
   });
   after(async () => {
-    serveur.close();
+    await web.fermer();
     await rm(dossier, { recursive: true, force: true });
   });
 
-  const envoyer = (corps) => fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+  const envoyer = (corps) => web.f(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
 
   it('renvoie {} tant que rien n\'est enregistré', async () => {
-    const r = await fetch(url);
+    const r = await web.f(url);
     assert.equal(r.status, 200);
     assert.deepEqual(await r.json(), {});
   });
@@ -38,7 +36,7 @@ describe('préférences : couleurs des VLAN', () => {
     const r = await envoyer({ 10: '#3FA7D6' });
     assert.equal(r.status, 200);
     assert.deepEqual(await r.json(), { 10: '#3fa7d6' });
-    assert.deepEqual(await (await fetch(url)).json(), { 10: '#3fa7d6' });
+    assert.deepEqual(await (await web.f(url)).json(), { 10: '#3fa7d6' });
     const surDisque = JSON.parse(await readFile(fichier, 'utf8'));
     assert.equal(surDisque.couleursVlan['10'], '#3fa7d6');
   });

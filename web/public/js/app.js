@@ -16,6 +16,7 @@ import { brancherTuto } from './tuto.js';
 import { choisirCouleur } from './roue.js';
 import { creerConsole } from './console.js';
 import { creerPanneauPonts } from './ponts.js';
+import { brancherCompte } from './compte.js';
 
 const RELECTURE_MS = 30_000; // relecture automatique des ports du switch choisi
 const POINTS_HISTORIQUE = 60; // trace des débits : 60 lectures (~2 min à 2 s)
@@ -25,6 +26,7 @@ let recherche = null; // recherche de port (branchée au démarrage)
 let ouvrirConsole = () => {}; // fenêtre CONSOLE (créée au démarrage)
 
 const etat = {
+  moi: { nom: '', role: 'utilisateur' }, // compte connecté (lu sur /session au démarrage)
   switchs: [], // [{ nom, ip, description, ajoute }]
   protections: { interfaces: [], vlans: [1], vlanGestion: 99 }, // lus sur l'API
   montrerInaccessibles: false, // switchs qui ne répondent pas en SSH : cachés par défaut
@@ -37,6 +39,9 @@ const etat = {
 };
 
 const $ = (id) => document.getElementById(id);
+// Les actions réservées à l'admin ne sont pas montrées aux utilisateurs
+// (le serveur web les refuse de toute façon).
+const estAdmin = () => etat.moi.role === 'admin';
 const donneesDe = (nom) => {
   // accessible : undefined = pas encore testé, true / false après la 1re lecture SSH
   if (!etat.donnees.has(nom)) etat.donnees.set(nom, { infos: null, ports: null, occupe: 0, enErreur: null, accessible: undefined });
@@ -85,7 +90,7 @@ const actions = {
     afficher();
   },
 
-  ouvrirConsole: (nom) => ouvrirConsole(nom),
+  ouvrirConsole: (nom) => estAdmin() && ouvrirConsole(nom),
 };
 
 // ------------------------------------------------------------------------
@@ -146,6 +151,7 @@ async function chargerSwitch(nom, { infos = true } = {}) {
 
 /** Recherche des boucles. Chaque NOUVELLE boucle est notée dans le journal. */
 async function chargerPonts(nom) {
+  if (!estAdmin()) return;
   const d = donneesDe(nom);
   try {
     const ponts = await avecSsh(nom, () => api.ponts(nom));
@@ -450,10 +456,12 @@ function afficher() {
       fiche.replaceChildren(fichePlusieurs(choisis, d.infos?.vlans, actionsFiche));
     } else if (sw) {
       fiche.replaceChildren(ficheSwitch(sw, d.infos, d.ports, enLecture));
-      // Retirer le switch de la baie : maintenir le bouton, PUIS confirmer dans une fenêtre
-      const retirer = el('button', { type: 'button', class: 'bouton bouton--retrait' }, `Maintenir pour retirer ${sw.nom} de la baie`);
-      maintenirPourConfirmer(retirer, { duree: 1200, action: () => confirmerRetrait(sw) });
-      fiche.append(el('p', { class: 'fiche__retrait' }, retirer));
+      // Retirer le switch de la baie (admin) : maintenir le bouton, PUIS confirmer dans une fenêtre
+      if (estAdmin()) {
+        const retirer = el('button', { type: 'button', class: 'bouton bouton--retrait' }, `Maintenir pour retirer ${sw.nom} de la baie`);
+        maintenirPourConfirmer(retirer, { duree: 1200, action: () => confirmerRetrait(sw) });
+        fiche.append(el('p', { class: 'fiche__retrait' }, retirer));
+      }
     } else {
       const enTest = etat.switchs.some((s) => donneesDe(s.nom).accessible === undefined);
       fiche.replaceChildren(
@@ -606,6 +614,7 @@ function afficherBobines(d) {
 
 /** Croix de suppression d'un VLAN (absente pour les VLAN protégés). Il faut la maintenir. */
 function boutonSupprimerVlan(v) {
+  if (!estAdmin()) return null;
   if (v.id === 1 || etat.protections.vlans.includes(v.id)) {
     return el('span', { class: 'bobine__protege', title: 'VLAN protégé : ne peut pas être supprimé' }, 'protégé');
   }
@@ -628,6 +637,17 @@ function boutonSupprimerVlan(v) {
 // ------------------------------------------------------------------------
 
 async function demarrer() {
+  // Compte connecté : sans session valide, retour à la page de connexion
+  try {
+    const r = await fetch('session');
+    if (!r.ok) return location.replace('connexion.html');
+    etat.moi = await r.json();
+  } catch {
+    return location.replace('connexion.html');
+  }
+  document.documentElement.dataset.role = etat.moi.role;
+  brancherCompte($('bouton-compte'), $('compte'), etat.moi, journal);
+
   // Thème, disposition des blocs, tuto (F1)
   brancherTheme($('choix-theme'), () => afficher());
   brancherDisposition($('plan'), $('bouton-disposition'), () => {
@@ -705,7 +725,7 @@ async function demarrer() {
     el('button', { type: 'button', class: 'emplacement-vide__bouton', onclick: ouvrirAjout }, '+ Ajouter un switch'),
     el('span', { class: 'vis', 'aria-hidden': 'true' }),
   );
-  $('switchs').replaceChildren(...etat.switchs.map((sw) => creerUnite(sw, actions)), emplacement);
+  $('switchs').replaceChildren(...etat.switchs.map((sw) => creerUnite(sw, actions)), ...(estAdmin() ? [emplacement] : []));
   $('switchs-vide').hidden = etat.switchs.length > 0;
   journal.info('WEB', 'DEMARRAGE', `${etat.switchs.length} switch(s) dans la baie, test de la connexion SSH`);
 

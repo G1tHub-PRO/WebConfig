@@ -1,0 +1,72 @@
+/* =====================================================================
+   Page de connexion : un écran de terminal série, comme la connexion
+   à un switch par le câble console bleu.
+   ===================================================================== */
+
+.connexion { min-height: 100vh; }
+
+.terminal {
+  width: min(560px, calc(100% - 28px));
+  margin: clamp(30px, 12vh, 120px) auto 40px;
+}
+.terminal__barre {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--console-bleu);
+  color: #eaf3fa;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .04em;
+}
+.terminal__led {
+  width: 8px;
+  height: 8px;
+  background: var(--led-verte);
+  box-shadow: 0 0 6px var(--led-verte);
+}
+.terminal__ecran {
+  display: grid;
+  gap: 10px;
+  padding: 22px 22px 24px;
+  background: #0a0c0d;
+  border: 1px solid #000;
+  border-top: 0;
+  box-shadow: 0 10px 30px var(--ombre);
+  font-family: var(--mono);
+  color: #cfd6cf;
+}
+.terminal__texte { margin: 0 0 4px; font-size: .85rem; }
+.terminal__texte[aria-hidden] { color: #6f777e; }
+.terminal__ligne {
+  display: grid;
+  grid-template-columns: 7.5em 1fr;
+  align-items: center;
+  font-size: .9rem;
+}
+.terminal__ligne input {
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid #3b4046;
+  background: transparent;
+  color: #f4f5f6;
+  font-family: var(--mono);
+  font-size: .95rem;
+  caret-color: var(--led-verte);
+}
+.terminal__ligne input:focus { outline: none; border-bottom-color: var(--led-verte); }
+.terminal__erreur {
+  min-height: 1.3em;
+  margin: 4px 0 0;
+  color: var(--led-orange);
+  font-size: .85rem;
+}
+.terminal__bouton { justify-self: start; }
+.terminal__aide {
+  margin: 12px 2px 0;
+  color: var(--texte-doux);
+  font-size: .9rem;
+}
