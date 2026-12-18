@@ -50,6 +50,7 @@
             <li class="brassage__fort"><a href="#preparer"><span class="brassage__n">12</span>Préparer un switch</a></li>
             <li><a href="#depannage"><span class="brassage__n">13</span>Dépannage</a></li>
             <li><a href="#securite"><span class="brassage__n">14</span>Comptes, sécurité</a></li>
+            <li><a href="#serveur"><span class="brassage__n">15</span>Démarrer, arrêter</a></li>
           </ol>
         </nav>
 
@@ -328,6 +329,28 @@ npm run compte -- ajouter <span class="a-remplacer">prenom.nom</span> utilisateu
               <li>Toute commande envoyée au switch est vérifiée : pas de retour à la ligne caché, pas de commande dangereuse, pas de modification des ports et VLAN protégés.</li>
               <li>Penser à <strong>write memory</strong> et à garder une copie de la configuration des switchs.</li>
             </ul>
+          </section>
+
+          <section id="serveur" class="chapitre">
+            <h2><span class="chapitre__n">15</span>Démarrer et arrêter le serveur</h2>
+            <p>L'installeur crée deux services sur le serveur : <code>webconfig-api</code> et <code>webconfig-web</code>. Par défaut, ils démarrent tout seuls avec la machine. Les commandes se tapent dans un terminal du serveur.</p>
+            <h3>Arrêter et démarrer</h3>
+            <pre class="shell"><code># arrêter
+sudo systemctl stop webconfig-api webconfig-web
+# démarrer
+sudo systemctl start webconfig-api webconfig-web
+# redémarrer (après une modification d'un .env)
+sudo systemctl restart webconfig-api webconfig-web
+# voir s'ils tournent
+systemctl status webconfig-api webconfig-web</code></pre>
+            <h3>Ne pas démarrer avec la machine</h3>
+            <p>Pour que WebConfig ne se lance qu'à la demande :</p>
+            <pre class="shell"><code>sudo systemctl disable --now webconfig-api webconfig-web</code></pre>
+            <p>Cette commande les arrête tout de suite et coupe le démarrage automatique. On les lance ensuite avec <code>start</code> quand on en a besoin. Pour revenir au démarrage automatique :</p>
+            <pre class="shell"><code>sudo systemctl enable --now webconfig-api webconfig-web</code></pre>
+            <p class="remarque">Relancer <code>./install.sh</code> (par exemple pour une mise à jour) remet le démarrage automatique : refaire <code>disable</code> après si on n'en veut pas.</p>
+            <p class="remarque">Apache n'est pas touché : il sert aussi les autres sites du serveur LAMP. Quand WebConfig est arrêté, l'adresse <code>/webconfig/</code> répond « 503 Service Unavailable », c'est normal.</p>
+            <p class="remarque">Ne pas lancer <code>npm start</code> à la main en plus des services : le port serait déjà pris.</p>
           </section>
         </article>
       </div>

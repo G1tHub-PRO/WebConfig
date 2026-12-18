@@ -145,7 +145,29 @@ git pull
 
 L'installeur garde les `.env`, les comptes, les switchs ajoutés depuis le site, les couleurs et le certificat. Il remet à jour les dépendances, les services et la configuration d'Apache, puis redémarre WebConfig. Les personnes connectées devront se reconnecter.
 
-## 8. Réglages utiles
+## 8. Démarrer et arrêter WebConfig
+
+L'installeur crée deux services, `webconfig-api` et `webconfig-web`, qui démarrent avec la machine.
+
+```bash
+sudo systemctl stop webconfig-api webconfig-web     # arrêter
+sudo systemctl start webconfig-api webconfig-web    # démarrer
+sudo systemctl restart webconfig-api webconfig-web  # redémarrer
+systemctl status webconfig-api webconfig-web        # voir s'ils tournent
+```
+
+**Ne pas démarrer avec la machine** (lancer WebConfig seulement à la demande) :
+
+```bash
+sudo systemctl disable --now webconfig-api webconfig-web   # arrête et coupe le démarrage auto
+sudo systemctl enable --now webconfig-api webconfig-web    # pour le remettre
+```
+
+- Relancer `./install.sh` remet le démarrage automatique : refaire `disable` ensuite si on n'en veut pas.
+- Apache continue de tourner (il sert les autres sites du LAMP) : WebConfig arrêté, `/webconfig/` répond 503.
+- Ne pas lancer `npm start` à la main en plus des services : le port serait déjà pris.
+
+## 9. Réglages utiles
 
 Après chaque modification d'un `.env` : `sudo systemctl restart webconfig-api webconfig-web`.
 
@@ -170,7 +192,7 @@ sudo systemctl reload apache2
 
 **Si le serveur avait déjà un site HTTPS** sur le port 443, l'installeur ne crée pas le sien : `/webconfig/` est ajouté au site existant, avec son certificat.
 
-## 9. Dépannage
+## 10. Dépannage
 
 | Symptôme | À faire |
 |---|---|
@@ -186,7 +208,7 @@ sudo systemctl reload apache2
 
 Voir l'état des services : `systemctl status webconfig-api webconfig-web`. Suivre le journal en direct : `journalctl -u webconfig-web -f` (chaque ligne donne l'IP, le compte, l'action et le résultat).
 
-## 10. Sauvegarder
+## 11. Sauvegarder
 
 Ces fichiers ne sont pas dans Git. Les copier régulièrement en lieu sûr (ils contiennent des secrets : pas sur une clé USB qui traîne) :
 
@@ -204,7 +226,7 @@ tar czf ~/webconfig-sauvegarde-$(date +%F).tar.gz api/.env web/.env api/data web
 chmod 600 ~/webconfig-sauvegarde-*.tar.gz
 ```
 
-## 11. Désinstaller
+## 12. Désinstaller
 
 ```bash
 sudo systemctl disable --now webconfig-api webconfig-web
