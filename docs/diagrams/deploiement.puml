@@ -9,9 +9,8 @@ node "Poste client\n172.20.220.30+" as pc {
   component "Navigateur web" as nav
 }
 
-node "Serveur LAMP\n172.20.220.10" as srv {
-  component "Apache :443\n(HTTPS, /webconfig/)" as apache
-  component "Serveur web Node.js\n127.0.0.1:8080\n(pages, connexion, rôles)" as web
+node "Serveur Linux\n172.20.220.10" as srv {
+  component "Serveur web Node.js\nHTTPS :443 (+ :80 -> https)\n(pages, connexion, rôles)" as web
   component "Serveur API Node.js\n127.0.0.1:3000\n(Express + ssh2)" as api
 }
 
@@ -23,16 +22,16 @@ node "SW2 — Cisco 2960 Plus\nVLAN 99 : 172.20.220.12" as sw2 {
 }
 
 user --> nav
-nav --> apache : HTTPS (TLS 1.2/1.3)\ncookie de session
-apache --> web : HTTP local
+nav --> web : HTTPS (TLS 1.2/1.3)\ncookie de session
 web --> api : HTTP / JSON local\nen-tête X-API-Key
 api --> ios1 : SSH v2 (22)\nou Telnet (23)\nutilisateur api-admin
 api --> ios2 : SSH v2 / Telnet
 
 note as N1
-  HTTP redirigé vers HTTPS
-  Node et l'API n'écoutent que
-  sur 127.0.0.1
+  Pas d'Apache : Node.js sert
+  le site en HTTPS
+  L'API n'écoute que sur 127.0.0.1
+  Démarrage : ./webconfig.sh
   Passerelle : 172.20.1.1
 end note
 sw2 -[hidden]- N1

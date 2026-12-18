@@ -60,7 +60,7 @@
             <h2><span class="chapitre__n">01</span>Démarrer</h2>
             <p>WebConfig configure les switchs Cisco 2960 Plus de la baie depuis un navigateur, sans taper de commandes. La page est la baie vue de face : chaque switch y est dessiné avec ses vrais ports, ses LED et ses câbles.</p>
             <ol class="etapes">
-              <li>Ouvrir l'adresse du site donnée par la personne qui l'a installé, par exemple <code>https://172.20.220.10/webconfig/</code>, et se connecter avec son identifiant et son mot de passe.</li>
+              <li>Ouvrir l'adresse du site donnée par la personne qui l'a installé, par exemple <code>https://172.20.220.10/</code>, et se connecter avec son identifiant et son mot de passe.</li>
               <li>Cliquer l'étiquette blanche d'un switch (<code>SW1</code>) : sa fiche s'ouvre avec le modèle, la version d'IOS, le numéro de série et l'uptime.</li>
               <li>Cliquer un port : sa fiche montre son état, son VLAN, ses débits en direct et le formulaire pour le régler.</li>
               <li>Après des modifications, maintenir <strong>write memory</strong> pour les garder au redémarrage du switch.</li>
@@ -290,7 +290,7 @@ write memory</code></pre>
             <p>Sur le serveur WebConfig :</p>
             <pre class="shell"><code>ping <span class="a-remplacer">172.20.220.11</span>
 ssh -o KexAlgorithms=+diffie-hellman-group14-sha1 -o HostKeyAlgorithms=+ssh-rsa api-admin@<span class="a-remplacer">172.20.220.11</span></code></pre>
-            <p>On doit arriver directement au prompt <code>SW1#</code> (taper <code>exit</code> pour sortir). Ajouter ensuite le switch depuis la page (chapitre 08), ou dans le fichier <code>api/config/switchs.json</code> du serveur puis <code>sudo systemctl restart webconfig-api</code>.</p>
+            <p>On doit arriver directement au prompt <code>SW1#</code> (taper <code>exit</code> pour sortir). Ajouter ensuite le switch depuis la page (chapitre 08), ou dans le fichier <code>api/config/switchs.json</code> du serveur puis <code>./webconfig.sh redemarrer</code>.</p>
           </section>
 
           <section id="depannage" class="chapitre">
@@ -301,8 +301,8 @@ ssh -o KexAlgorithms=+diffie-hellman-group14-sha1 -o HostKeyAlgorithms=+ssh-rsa 
               <dt>« le compte doit avoir privilege 15 »</dt><dd>Le compte arrive en mode <code>&gt;</code>. Refaire <code>username api-admin privilege 15 secret …</code>.</dd>
               <dt>« refuse la connexion Telnet »</dt><dd>Les lignes VTY n'acceptent pas Telnet : <code>transport input telnet</code> (étape 5 bis).</dd>
               <dt>« no matching key exchange method » (ssh à la main)</dt><dd>Le switch ne propose que d'anciens algorithmes. Utiliser la commande <code>ssh -o KexAlgorithms=…</code> de l'étape 8. WebConfig les accepte déjà.</dd>
-              <dt>La page ne s'ouvre pas</dt><dd>Sur le serveur : <code>systemctl status webconfig-api webconfig-web</code> et <code>journalctl -u webconfig-web -n 50</code>.</dd>
-              <dt>« Serveur API injoignable »</dt><dd>Le service API est arrêté : <code>sudo systemctl restart webconfig-api</code> puis <code>journalctl -u webconfig-api -n 50</code>.</dd>
+              <dt>La page ne s'ouvre pas</dt><dd>WebConfig est peut-être arrêté. Sur le serveur, dans le dossier du projet : <code>./webconfig.sh etat</code>, puis <code>./webconfig.sh demarrer</code> (chapitre 15). Si ça ne suffit pas : <code>./webconfig.sh journal</code>.</dd>
+              <dt>« Serveur API injoignable »</dt><dd>Le service API est arrêté : <code>./webconfig.sh redemarrer</code> puis <code>./webconfig.sh journal</code>.</dd>
               <dt>Avertissement de certificat dans le navigateur</dt><dd>Normal avec le certificat créé par l'installeur (il n'est signé par aucune autorité). Vérifier l'empreinte affichée à la fin de l'installation, puis accepter le certificat une fois.</dd>
             </dl>
           </section>
@@ -333,24 +333,25 @@ npm run compte -- ajouter <span class="a-remplacer">prenom.nom</span> utilisateu
 
           <section id="serveur" class="chapitre">
             <h2><span class="chapitre__n">15</span>Démarrer et arrêter le serveur</h2>
-            <p>L'installeur crée deux services sur le serveur : <code>webconfig-api</code> et <code>webconfig-web</code>. Par défaut, ils démarrent tout seuls avec la machine. Les commandes se tapent dans un terminal du serveur.</p>
-            <h3>Arrêter et démarrer</h3>
-            <pre class="shell"><code># arrêter
-sudo systemctl stop webconfig-api webconfig-web
-# démarrer
-sudo systemctl start webconfig-api webconfig-web
-# redémarrer (après une modification d'un .env)
-sudo systemctl restart webconfig-api webconfig-web
-# voir s'ils tournent
-systemctl status webconfig-api webconfig-web</code></pre>
-            <h3>Ne pas démarrer avec la machine</h3>
-            <p>Pour que WebConfig ne se lance qu'à la demande :</p>
-            <pre class="shell"><code>sudo systemctl disable --now webconfig-api webconfig-web</code></pre>
-            <p>Cette commande les arrête tout de suite et coupe le démarrage automatique. On les lance ensuite avec <code>start</code> quand on en a besoin. Pour revenir au démarrage automatique :</p>
-            <pre class="shell"><code>sudo systemctl enable --now webconfig-api webconfig-web</code></pre>
-            <p class="remarque">Relancer <code>./install.sh</code> (par exemple pour une mise à jour) remet le démarrage automatique : refaire <code>disable</code> après si on n'en veut pas.</p>
-            <p class="remarque">Apache n'est pas touché : il sert aussi les autres sites du serveur LAMP. Quand WebConfig est arrêté, l'adresse <code>/webconfig/</code> répond « 503 Service Unavailable », c'est normal.</p>
-            <p class="remarque">Ne pas lancer <code>npm start</code> à la main en plus des services : le port serait déjà pris.</p>
+            <p>WebConfig ne démarre <strong>pas</strong> tout seul avec la machine : on le lance quand on en a besoin. Tout se fait avec le script <code>webconfig.sh</code>, dans un terminal du serveur, depuis le dossier du projet. Il demande le mot de passe <code>sudo</code>.</p>
+            <pre class="shell"><code>cd ~/WebConfig
+# lancer l'API et le site
+./webconfig.sh demarrer
+# les arrêter
+./webconfig.sh arreter
+# tournent-ils ? à quelle adresse ?
+./webconfig.sh etat
+# après une modification d'un .env
+./webconfig.sh redemarrer
+# les derniers messages, en cas de problème
+./webconfig.sh journal</code></pre>
+            <p>Une fois démarré, WebConfig continue de tourner quand on ferme le terminal, jusqu'à <code>arreter</code> ou l'extinction de la machine.</p>
+            <p class="remarque">Le site est servi directement par WebConfig, en HTTPS : pas besoin d'Apache. Quand WebConfig est arrêté, la page ne s'ouvre plus du tout, c'est normal.</p>
+            <p class="remarque">Ne pas lancer <code>npm start</code> à la main en plus : le port serait déjà pris.</p>
+            <h3>Le faire démarrer avec la machine</h3>
+            <p>Si on change d'avis :</p>
+            <pre class="shell"><code>sudo systemctl enable webconfig-api webconfig-web</code></pre>
+            <p>Et <code>disable</code> à la place de <code>enable</code> pour revenir en arrière. Relancer <code>./install.sh</code> (par exemple pour une mise à jour) remet le mode « sans démarrage automatique ».</p>
           </section>
         </article>
       </div>

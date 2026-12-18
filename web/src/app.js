@@ -58,7 +58,7 @@ export function creerApp(config, faireFetch = fetch) {
   const limiteur = creerLimiteur();
 
   app.disable('x-powered-by');
-  // Derrière Apache : l'IP du client est dans X-Forwarded-For, le protocole dans X-Forwarded-Proto
+  // Si un reverse proxy local est placé devant : l'IP du client est dans X-Forwarded-For, le protocole dans X-Forwarded-Proto
   app.set('trust proxy', 'loopback');
 
   // En-têtes de sécurité : la page ne charge que ses propres fichiers, jamais dans un cadre
@@ -73,6 +73,8 @@ export function creerApp(config, faireFetch = fetch) {
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     });
+    // En HTTPS : le navigateur ne repassera plus jamais en HTTP sur ce serveur
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
     next();
   });
 

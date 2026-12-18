@@ -1,6 +1,6 @@
 # Test de sécurité de WebConfig
 
-Test fait le 18 décembre 2026 avant la mise en production, sur le code de la branche principale et sur une installation complète (Apache + HTTPS + services) dans une machine de test Ubuntu 24.04, avec le simulateur de switch.
+Test fait le 18 décembre 2026 avant la mise en production, sur le code de la branche principale et sur une installation complète (HTTPS + services) dans une machine de test Ubuntu 24.04, avec le simulateur de switch.
 
 ## Ce qui a été testé
 
@@ -9,7 +9,7 @@ Test fait le 18 décembre 2026 avant la mise en production, sur le code de la br
 - **Requêtes d'un autre site** (CSRF) : `Origin` étranger, `Sec-Fetch-Site: cross-site`, corps en `text/plain`.
 - **Injection de commandes IOS** : retour à la ligne caché dans une description, une interface, un nom de VLAN ; une trentaine de commandes dans la console (`reload` abrégé, `do reload`, `do copy`, `interface range` sur un port protégé, `default interface`, `no vlan 2-100`, `username`, `enable secret`, `line vty`…).
 - **Injection de HTML / JavaScript** (XSS) : `<img onerror>` et `<script>` dans une description et un nom de VLAN ; recherche de `innerHTML` dans le code de la page.
-- **Fichiers du serveur** : `../web/.env`, `%2e%2e/`, `data/comptes.json`, `src/app.js` à travers Apache.
+- **Fichiers du serveur** : `../web/.env`, `%2e%2e/`, `data/comptes.json`, `src/app.js` à travers le site.
 - **HTTPS** : versions de TLS acceptées, redirection HTTP, cookie `Secure`.
 - **Dépendances** : `npm audit` sur l'API et le site.
 
@@ -21,11 +21,11 @@ Les tests automatiques correspondants sont dans `web/test/connexion.test.js` (co
 |---|---|---|---|
 | 1 | **Critique** | Aucune connexion : toute personne du réseau qui ouvrait la page pouvait reconfigurer ou couper les switchs. | Connexion obligatoire, comptes **admin** et **utilisateur**, droits vérifiés par le serveur (une requête faite à la main est refusée aussi). |
 | 2 | **Élevée** | L'API écoutait sur toutes les adresses (`0.0.0.0:3000`) sans clé : on pouvait l'appeler directement et contourner le site. | L'API n'écoute plus que sur `127.0.0.1`, et l'installeur génère une clé d'API partagée avec le site. |
-| 3 | **Élevée** | Site en HTTP : le mot de passe d'un switch ajouté depuis la page passait en clair sur le réseau. | HTTPS (TLS 1.2 et 1.3 seulement), `http://` redirigé vers `https://`, cookie `Secure`, en-tête HSTS. |
+| 3 | **Élevée** | Site en HTTP : le mot de passe d'un switch ajouté depuis la page passait en clair sur le réseau. | HTTPS servi directement par Node.js (TLS 1.2 et 1.3 seulement), `http://` redirigé vers `https://`, cookie `Secure`, en-tête HSTS. |
 | 4 | **Moyenne** | Requêtes d'un autre site : une page piégée ouverte par un membre de l'équipe pouvait déclencher `write memory` (POST sans corps). | Cookie `SameSite=Strict`, refus des requêtes dont l'`Origin` ou `Sec-Fetch-Site` montre un autre site, corps JSON obligatoire. |
 | 5 | **Moyenne** | La running-config (avec les mots de passe « type 7 », qui se décodent en une seconde, et les empreintes des comptes) était lisible par tous. | Réservée à l'admin, comme la console et l'édition. |
 | 6 | **Faible** | En-têtes de sécurité incomplets, réponses de l'API gardées en cache par le navigateur. | `X-Frame-Options`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy`, CSP plus stricte (`form-action`, `base-uri`, `object-src`), `Cache-Control: no-store`. |
-| 7 | **Faible** | Les services tournaient avec tous les droits du compte. | Services systemd durcis : système en lecture seule sauf `data/`, pas de nouveaux privilèges, pas de capacités, `/tmp` privé, fichiers créés en `600`. |
+| 7 | **Faible** | Les services tournaient avec tous les droits du compte. | Services systemd durcis : système en lecture seule sauf `data/`, pas de nouveaux privilèges, aucune capacité sauf ouvrir les ports 80 et 443 pour le site, `/tmp` privé, fichiers créés en `600`. |
 
 ## Ce qui a tenu sans changement
 

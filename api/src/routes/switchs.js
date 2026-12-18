@@ -292,7 +292,7 @@ export function routesSwitchs(config, executer, surveillance) {
     const desabonner = surveillance.abonner(sw, (evenement) => {
       res.write(`event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`);
     });
-    // Ligne vide régulière : garde la connexion ouverte à travers Apache
+    // Ligne vide régulière : garde la connexion ouverte (proxys, pare-feu)
     const battement = setInterval(() => res.write(': ok\n\n'), 15_000);
     req.on('close', () => {
       clearInterval(battement);
