@@ -3,32 +3,42 @@
 title Diagramme de cas d'utilisation — WebConfig
 left to right direction
 
-actor "Administrateur\nréseau" as admin
+actor "Utilisateur" as util
+actor "Admin" as admin
 actor "Switch\nCisco 2960 Plus" as sw <<système>>
 
+admin -|> util
+
 rectangle "WebConfig" {
-  usecase "Créer un VLAN" as UC1
-  usecase "Configurer une interface" as UC2
-  usecase "Voir la configuration" as UC3
-  usecase "Voir les informations\ndu switch" as UC4
-  usecase "Voir la vitesse et\nl'utilisation des ports" as UC6
-  usecase "Sauvegarder\nla configuration" as UC7
-  usecase "Choisir le switch\net s'y connecter en SSH" as UC5
+  usecase "Se connecter au site" as UC0
+  usecase "Voir la baie, les infos\net les débits des ports" as UC4
+  usecase "Régler un port\n(VLAN, description, shutdown)" as UC2
+  usecase "Sauvegarder\n(write memory)" as UC7
+  usecase "Créer / supprimer un VLAN" as UC1
+  usecase "Voir et modifier la config\n(console, édition, réglages)" as UC3
+  usecase "Détecter et couper\nles boucles" as UC8
+  usecase "Ajouter / retirer un switch" as UC9
+  usecase "Gérer les comptes du site" as UC10
+  usecase "Se connecter au switch\nen SSH ou Telnet" as UC5
 }
 
+util --> UC0
+util --> UC4
+util --> UC2
+util --> UC7
 admin --> UC1
-admin --> UC2
 admin --> UC3
-admin --> UC4
-admin --> UC6
-admin --> UC7
+admin --> UC8
+admin --> UC9
+admin --> UC10
 
-UC1 ..> UC5 : <<include>>
-UC2 ..> UC5 : <<include>>
-UC3 ..> UC5 : <<include>>
 UC4 ..> UC5 : <<include>>
-UC6 ..> UC5 : <<include>>
+UC2 ..> UC5 : <<include>>
 UC7 ..> UC5 : <<include>>
+UC1 ..> UC5 : <<include>>
+UC3 ..> UC5 : <<include>>
+UC8 ..> UC5 : <<include>>
+UC9 ..> UC5 : <<include>>
 
 UC5 --> sw
 @enduml
