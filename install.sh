@@ -13,8 +13,7 @@
 #       qu'en local et une clé d'API est partagée entre l'API et le site
 #    4. le compte admin du site (s'il n'y en a pas encore)
 #    5. un certificat HTTPS créé pour le serveur (web/data/tls/)
-#    6. le port du site : 443 (+ 80 qui renvoie vers https) s'ils sont
-#       libres, sinon 8443
+#    6. le site en HTTPS sur le port 61443
 #    7. services systemd webconfig-api et webconfig-web (durcis),
 #       SANS démarrage automatique avec la machine
 #
@@ -301,39 +300,11 @@ qui_occupe() {
   echo "${nom:-un autre programme}"
 }
 
-# WebConfig n'a plus besoin d'Apache. S'il occupe le port 443, on propose de l'arrêter
-# (réponse par défaut : non, car il peut servir d'autres sites du serveur).
-if port_occupe 443 && [[ "$(qui_occupe 443)" == apache2* ]] && [[ -t 0 ]]; then
-  read -r -p "    Apache occupe le port 443. L'arrêter et ne plus le démarrer avec la machine ? [o/N] " reponse
-  if [[ "$reponse" =~ ^[oOyY] ]]; then
-    en_root systemctl disable --now apache2 >/dev/null 2>&1 || en_root systemctl stop apache2
-    sleep 1
-    ok "Apache arrêté et désactivé (pour le remettre : sudo systemctl enable --now apache2)"
-  fi
-fi
-
-PORT_ACTUEL="$(lire_env "$ENV_WEB" PORT)"
-if ! port_occupe 443; then
-  PORT_HTTPS=443
-  if port_occupe 80; then
-    PORT_REDIR=""
-    alerte "port 80 pris par $(qui_occupe 80) : pas de redirection http -> https (taper https:// dans l'adresse)"
-  else
-    PORT_REDIR=80
-  fi
-  ok "site sur le port 443"
-else
-  alerte "port 443 pris par $(qui_occupe 443)"
-  alerte "pour avoir le port 443 : libérer le port (ex. sudo systemctl disable --now apache2) puis relancer ./install.sh"
-  PORT_REDIR=""
-  if [[ -n "$(lire_env "$ENV_WEB" HTTPS_CERT)" && -n "$PORT_ACTUEL" && "$PORT_ACTUEL" != 443 ]] && ! port_occupe "$PORT_ACTUEL"; then
-    PORT_HTTPS="$PORT_ACTUEL"
-  else
-    PORT_HTTPS=8443
-    port_occupe 8443 && erreur "le port 8443 est pris aussi ($(qui_occupe 8443))."
-  fi
-  ok "site sur le port $PORT_HTTPS"
-fi
+# Port choisi pour le projet : 61443 (aucun conflit avec un Apache ou un autre site)
+PORT_HTTPS=61443
+PORT_REDIR=""
+port_occupe "$PORT_HTTPS" && erreur "le port $PORT_HTTPS est déjà pris par $(qui_occupe "$PORT_HTTPS")."
+ok "site sur le port $PORT_HTTPS"
 
 ecrire_env "$ENV_WEB" HOTE_ECOUTE 0.0.0.0
 ecrire_env "$ENV_WEB" PORT "$PORT_HTTPS"

@@ -48,7 +48,7 @@ Les modifications ne sont **pas** sauvegardées automatiquement : un compteur or
 ## Fonctionnement
 
 ```
-navigateur ──HTTPS :443──> serveur web Node ──> serveur API 127.0.0.1:3000 ──SSH──> switchs
+navigateur ──HTTPS :61443──> serveur web Node ──> serveur API 127.0.0.1:3000 ──SSH──> switchs
                            (pages + relais /api)
 ```
 
@@ -133,7 +133,7 @@ Pour ajouter une fonction : la route dans l'API d'abord, puis l'autoriser dans `
 
 ## Sécurité
 
-- En production, le site est servi en HTTPS par Node lui-même (TLS 1.2 et 1.3 seulement) et le port 80 renvoie vers `https://`. En développement (sans certificat dans le `.env`), il écoute en HTTP sur `127.0.0.1` seulement.
+- En production, le site est servi en HTTPS par Node lui-même (TLS 1.2 et 1.3 seulement), sur le port 61443. En développement (sans certificat dans le `.env`), il écoute en HTTP sur `127.0.0.1` seulement.
 - Seules les routes de l'API prévues passent ; les autres reçoivent une 404 sans que l'API soit appelée.
 - La page ne charge que ses propres fichiers (en-tête `Content-Security-Policy`), aucune police ni script externe : elle marche sans Internet.
 - Le texte venant des switchs (descriptions, config) est toujours inséré comme texte, jamais comme HTML.

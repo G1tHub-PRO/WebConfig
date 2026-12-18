@@ -10,7 +10,7 @@ node "Poste client\n172.20.220.30+" as pc {
 }
 
 node "Serveur Linux\n172.20.220.10" as srv {
-  component "Serveur web Node.js\nHTTPS :443 (+ :80 -> https)\n(pages, connexion, rôles)" as web
+  component "Serveur web Node.js\nHTTPS :61443\n(pages, connexion, rôles)" as web
   component "Serveur API Node.js\n127.0.0.1:3000\n(Express + ssh2)" as api
 }
 

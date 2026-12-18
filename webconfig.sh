@@ -31,7 +31,7 @@ adresse() {
   port="$(sed -n 's/^PORT=//p' "$DOSSIER/web/.env" 2>/dev/null | tail -n 1)"
   ip="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep '^172\.20\.' | head -n 1 || true)"
   [[ -z "$ip" ]] && ip="$(hostname -I 2>/dev/null | awk '{ print $1 }')"
-  if [[ "${port:-443}" == 443 ]]; then echo "https://${ip:-<IP du serveur>}/"; else echo "https://${ip:-<IP du serveur>}:$port/"; fi
+  echo "https://${ip:-<IP du serveur>}:${port:-61443}/"
 }
 
 etat() {
