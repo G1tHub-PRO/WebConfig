@@ -18,8 +18,11 @@ const ETAPES = [
     utilisateur: "WebConfig dessine la baie réseau vue de face. Avec un compte utilisateur, tu peux tout voir, régler les ports et sauvegarder. La console, les VLAN, les boucles et l'ajout de switch sont réservés à l'admin. Touche F1 pour revoir ce tuto.",
   }],
   ['.unite--active .facade', 'Le switch', "Sa façade, telle qu'il la décrit : nombre de ports, uplinks, port console. Les ports impairs sont en haut, les pairs en bas."],
-  ['.unite--active .ruban--nom', 'Nom du switch', 'Cliquer sur cette étiquette affiche la fiche du switch : modèle, version IOS, n° de série, uptime.'],
-  ['.unite--active .port[data-port]', 'Un port', 'Cliquer un port ouvre sa fiche (débit en temps réel, erreurs) et ses réglages : VLAN, description, activé ou coupé. Ctrl + clic ajoute des ports à la sélection pour les régler ensemble. Les ports protégés (lien du serveur, uplink) ne se règlent pas.'],
+  ['.unite--active .ruban--nom', 'Nom du switch', {
+    admin: "Cliquer sur cette étiquette affiche la fiche du switch : modèle, version IOS, n° de série, uptime. En bas de la fiche, un bouton retire le switch de la baie (maintenir appuyé, puis confirmer).",
+    utilisateur: 'Cliquer sur cette étiquette affiche la fiche du switch : modèle, version IOS, n° de série, uptime.',
+  }],
+  ['.unite--active .port[data-port]', 'Un port', 'Cliquer un port ouvre sa fiche (débit en temps réel, erreurs) et ses réglages : VLAN, description, activé ou coupé. « Retirer du VLAN » remet le port dans le VLAN 1. Ctrl + clic ajoute des ports à la sélection pour les régler ensemble. Les ports protégés (lien du serveur, uplink) ne se règlent pas.'],
   ['.unite--active .leds-systeme', 'LED et bouton MODE', "SYST clignote pendant le dialogue avec le switch, orange s'il ne répond pas. MODE change ce que montrent les LED de port : état, duplex ou vitesse."],
   ['.unite--active .passe-cables--bas', 'Les cordons', 'Chaque port relié a un cordon de la couleur de son VLAN. Blanc rayé : port en trunk.'],
   ['.unite--active .port-console', 'Port CONSOLE', 'Ouvre la configuration du switch. Quatre onglets : lire la running-config, la modifier directement (seules les lignes changées sont envoyées), taper des commandes IOS (les commandes dangereuses sont bloquées), et les réglages : nom, IP de gestion, passerelle, bannière.', 'admin'],
@@ -27,7 +30,7 @@ const ETAPES = [
   ['#bouton-inaccessibles', 'Switchs inaccessibles', "Les switchs qui ne répondent pas sont cachés. Ce bouton les montre, avec l'erreur."],
   ['#recherche', 'Recherche', 'Trouver un port par son numéro, son VLAN (vlan 10) ou sa description. Raccourci : touche /.'],
   ['#bouton-relire', 'Relire les ports', "Relit l'état des ports tout de suite (sinon c'est fait toutes les 30 secondes)."],
-  ['#bouton-sauver', 'write memory', "Enregistre la configuration dans le switch pour qu'elle survive à un redémarrage. Il faut maintenir le bouton appuyé une seconde."],
+  ['#bouton-sauver', 'write memory', "Enregistre la configuration dans le switch pour qu'elle survive à un redémarrage. Il faut maintenir le bouton appuyé une seconde. Tant que ce n'est pas fait, un compteur à côté montre le nombre de modifications pas encore sauvegardées."],
   ['[data-bloc="fiche"]', 'La fiche', 'Les détails du switch ou du port choisi, et le formulaire pour le régler. Les commandes IOS envoyées sont montrées avant.'],
   ['[data-bloc="vlan"]', 'Les VLAN', {
     admin: "Les VLAN du switch. Cliquer la bobine d'un VLAN pour choisir sa couleur de cordon. La croix supprime le VLAN (maintenir appuyé). Le formulaire du bas crée un VLAN.",
