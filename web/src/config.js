@@ -15,9 +15,19 @@ export function lireConfig(env = process.env) {
     throw new Error(`API_URL invalide dans le .env : ${apiUrl}`);
   }
 
+  if (Boolean(env.HTTPS_CERT?.trim()) !== Boolean(env.HTTPS_CLE?.trim())) {
+    throw new Error('HTTPS_CERT et HTTPS_CLE doivent être remplis tous les deux (ou aucun)');
+  }
+
   return {
     hote: env.HOTE_ECOUTE ?? '127.0.0.1',
     port: Number(env.PORT ?? 8080),
+    // HTTPS servi directement par Node (sans Apache) : chemins du certificat et de sa clé.
+    // Vides = HTTP simple (développement).
+    certificatHttps: env.HTTPS_CERT?.trim() || null,
+    cleHttps: env.HTTPS_CLE?.trim() || null,
+    // Port HTTP qui renvoie vers HTTPS (80 en production). Vide = pas de redirection.
+    portRedirection: env.PORT_REDIRECTION_HTTP?.trim() ? Number(env.PORT_REDIRECTION_HTTP) : null,
     apiUrl,
     cleApi: env.API_KEY?.trim() || null, // null = pas de clé à transmettre
     delaiApiMs: Number(env.API_DELAI_MS ?? 60000),

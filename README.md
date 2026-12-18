@@ -34,7 +34,7 @@ Application web pour **gérer et configurer un ou plusieurs switchs Cisco Cataly
 
 ## Installer en production
 
-Sur le serveur LAMP (Debian ou Ubuntu, Apache déjà installé), après avoir [préparé les switchs](#1-préparer-les-switchs) :
+Sur le serveur Linux (Debian ou Ubuntu, pas besoin d'Apache ni de LAMP), après avoir [préparé les switchs](#1-préparer-les-switchs) :
 
 ```bash
 cd ~
@@ -43,7 +43,7 @@ cd WebConfig
 ./install.sh
 ```
 
-L'installeur installe l'API et le site, génère la clé d'API, demande le mot de passe du compte **admin**, crée le certificat HTTPS et ajoute WebConfig à Apache sans toucher aux autres sites. Le site s'ouvre ensuite sur `https://172.20.220.10/webconfig/`.
+L'installeur installe l'API et le site, génère la clé d'API, demande le mot de passe du compte **admin** et crée le certificat HTTPS. Le site est servi en HTTPS directement par Node.js et s'ouvre sur `https://172.20.220.10/` (ou `https://172.20.220.10:8443/` si le port 443 est déjà pris, par exemple par Apache).
 
 Guide complet (questions de l'installeur, certificat, comptes, mise à jour, dépannage, sauvegarde, désinstallation) : **[docs/installation.md](docs/installation.md)**.
 
@@ -51,17 +51,17 @@ Mettre à jour : `cd ~/WebConfig && git pull && ./install.sh` (les réglages, co
 
 ### Démarrer et arrêter
 
-L'installeur crée deux services, `webconfig-api` et `webconfig-web`, qui démarrent avec la machine :
+WebConfig **ne démarre pas tout seul** avec la machine. Depuis le dossier du projet :
 
 ```bash
-sudo systemctl stop webconfig-api webconfig-web      # arrêter
-sudo systemctl start webconfig-api webconfig-web     # démarrer
-systemctl status webconfig-api webconfig-web         # voir s'ils tournent
-sudo systemctl disable --now webconfig-api webconfig-web   # arrêter et ne plus démarrer avec la machine
-sudo systemctl enable --now webconfig-api webconfig-web    # remettre le démarrage automatique
+./webconfig.sh demarrer     # lancer l'API et le site
+./webconfig.sh arreter      # les arrêter
+./webconfig.sh etat         # tournent-ils ? à quelle adresse ?
+./webconfig.sh redemarrer   # après une modification d'un .env
+./webconfig.sh journal      # les derniers messages, en cas de problème
 ```
 
-Relancer `./install.sh` remet le démarrage automatique. Détails : [docs/installation.md](docs/installation.md#8-démarrer-et-arrêter-webconfig), ou dans le site, **Doc → Démarrer, arrêter**.
+Détails : [docs/installation.md](docs/installation.md#8-démarrer-et-arrêter-webconfig), ou dans le site, **Doc → Démarrer, arrêter**.
 
 ## Architecture
 
@@ -70,12 +70,11 @@ Relancer `./install.sh` remet le démarrage automatique. Détails : [docs/instal
 | Élément | Rôle |
 |---|---|
 | **Poste client** | L'utilisateur ouvre le site dans son navigateur, en HTTPS, et se connecte avec son compte. |
-| **Apache** (déjà sur le serveur LAMP) | Porte d'entrée sur le port 443 : chiffre la connexion (HTTPS), redirige `http://` vers `https://` et relaie `/webconfig/` vers le serveur web. |
-| **Serveur Web (Node.js)** | Sert les pages, gère les comptes et les sessions, vérifie les droits de chaque demande, puis l'envoie au serveur API. N'écoute que sur `127.0.0.1:8080`. |
+| **Serveur Web (Node.js)** | Seule porte d'entrée, sur le port 443 en HTTPS (le port 80 renvoie vers `https://`). Sert les pages, gère les comptes et les sessions, vérifie les droits de chaque demande, puis l'envoie au serveur API. |
 | **Serveur API (Node.js)** | Reçoit les demandes en HTTP/JSON (avec la clé d'API), se connecte aux switchs en SSH ou en Telnet, envoie les commandes IOS et renvoie les résultats en JSON. N'écoute que sur `127.0.0.1:3000`. |
 | **Switchs Cisco 2960 Plus** | 24 ports FastEthernet + 2 ports Gigabit, IOS 15 avec image k9 (SSH). Administrés par le VLAN 99. |
 
-Les trois logiciels tournent sur la même machine : de l'extérieur, on ne peut joindre que Apache.
+Les deux serveurs tournent sur la même machine : de l'extérieur, on ne peut joindre que le serveur web, en HTTPS. Pas besoin d'Apache, de PHP ni de MySQL.
 
 ## Plan d'adressage
 
@@ -84,7 +83,7 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 | Adresse | Machine |
 |---|---|
 | `172.20.1.1` | Passerelle (existante) |
-| `172.20.220.10` | Serveur LAMP : site en HTTPS (`https://172.20.220.10/webconfig/`), serveur web et API en local |
+| `172.20.220.10` | Serveur WebConfig : site en HTTPS (`https://172.20.220.10/`), API en local |
 | `172.20.220.11` | SW1 (interface VLAN 99) |
 | `172.20.220.12` | SW2 (interface VLAN 99) |
 | `172.20.220.13` à `.19` | Switchs suivants |
@@ -204,7 +203,7 @@ Mode d'emploi : [web/README.md](web/README.md). La documentation complète est d
 
 - **Mots de passe** : ceux des switchs uniquement dans `api/.env` et `api/data/`, ignorés par Git (droits `600`). Ne jamais commiter de vrai mot de passe : le dépôt est public.
 - **Connexion au site** : obligatoire, avec les [deux rôles](#comptes-et-droits). Les droits sont vérifiés par le serveur, pas seulement cachés dans la page. Mots de passe des comptes en empreinte scrypt, blocage 15 minutes après 5 essais ratés, session fermée après 30 minutes sans activité.
-- **HTTPS** : l'installeur crée un certificat et Apache redirige `http://` vers `https://`.
+- **HTTPS** : l'installeur crée un certificat ; Node.js sert le site en HTTPS (TLS 1.2 et 1.3) et renvoie `http://` vers `https://`.
 - **Clé d'API** : l'API n'écoute que sur `127.0.0.1` et l'installeur génère une clé partagée avec le site.
 - **Rapport du test de sécurité** (failles trouvées, corrigées, risques restants) : [docs/securite.md](docs/securite.md).
 - **Accès SSH aux switchs** : pas de filtrage par IP, n'importe quel PC du réseau peut se connecter en SSH avec le compte `api-admin`. La sécurité repose donc sur un **mot de passe fort** pour `api-admin` et sur le blocage après 5 essais ratés (`login block-for 120 attempts 5 within 60`).
@@ -217,7 +216,8 @@ Mode d'emploi : [web/README.md](web/README.md). La documentation complète est d
 |---|---|
 | [`api/`](api/) | Serveur API Node.js, simulateur de switch et tests |
 | [`config/`](config/) | Configuration de base à coller sur les switchs |
-| [`install.sh`](install.sh) | Installeur (API + site + Apache HTTPS + compte admin) |
+| [`install.sh`](install.sh) | Installeur (API + site en HTTPS + compte admin) |
+| [`webconfig.sh`](webconfig.sh) | Démarrer, arrêter, voir l'état |
 | [`docs/installation.md`](docs/installation.md) | Guide d'installation complet |
 | [`docs/securite.md`](docs/securite.md) | Rapport du test de sécurité |
 | [`docs/diagrams/`](docs/diagrams/) | Sources des diagrammes UML (PlantUML) |

@@ -48,13 +48,13 @@ Les modifications ne sont **pas** sauvegardées automatiquement : un compteur or
 ## Fonctionnement
 
 ```
-navigateur ──HTTPS──> Apache :443 ──> serveur web Node :8080 ──> serveur API :3000 ──SSH──> switchs
-                     (reverse proxy)  (pages + relais /api)
+navigateur ──HTTPS :443──> serveur web Node ──> serveur API 127.0.0.1:3000 ──SSH──> switchs
+                           (pages + relais /api)
 ```
 
 Le navigateur ne parle qu'au serveur web. Celui-ci :
 
-1. sert les fichiers de `public/` ;
+1. sert les fichiers de `public/`, en HTTPS (certificat dans `data/tls/`, voir [`src/ecoute.js`](src/ecoute.js)) ;
 2. relaie les appels `/api/...` vers le serveur API, **seulement** pour les routes prévues (liste blanche dans [`src/app.js`](src/app.js)) ;
 3. ajoute la clé d'API si elle est configurée : elle reste sur le serveur, jamais dans la page ;
 4. vérifie la connexion et le rôle (admin ou utilisateur) avant de relayer quoi que ce soit.
@@ -100,9 +100,9 @@ npm test
 ```
 web/
 ├── .env.example             réglages (port, adresse de l'API, clé facultative)
-├── apache/webconfig.conf    exemple de site Apache (reverse proxy)
 ├── src/
 │   ├── server.js            point d'entrée (lit le .env, démarre)
+│   ├── ecoute.js            HTTPS (ou HTTP en développement) + redirection http -> https
 │   ├── app.js               Express : fichiers statiques + relais vers l'API
 │   ├── config.js            lecture du .env
 │   └── preferences.js       couleurs des VLAN choisies (data/preferences.json, hors git)
@@ -133,7 +133,7 @@ Pour ajouter une fonction : la route dans l'API d'abord, puis l'autoriser dans `
 
 ## Sécurité
 
-- Le serveur web écoute par défaut sur `127.0.0.1` : seul Apache (sur la même machine) peut le joindre.
+- En production, le site est servi en HTTPS par Node lui-même (TLS 1.2 et 1.3 seulement) et le port 80 renvoie vers `https://`. En développement (sans certificat dans le `.env`), il écoute en HTTP sur `127.0.0.1` seulement.
 - Seules les routes de l'API prévues passent ; les autres reçoivent une 404 sans que l'API soit appelée.
 - La page ne charge que ses propres fichiers (en-tête `Content-Security-Policy`), aucune police ni script externe : elle marche sans Internet.
 - Le texte venant des switchs (descriptions, config) est toujours inséré comme texte, jamais comme HTML.

@@ -1,15 +1,18 @@
 # Installer WebConfig en production
 
-Ce guide installe WebConfig sur le serveur Linux du projet (le serveur LAMP, `172.20.220.10`). À la fin, le site s'ouvre sur **`https://172.20.220.10/webconfig/`** avec un compte admin, et redémarre tout seul avec le serveur.
+Ce guide installe WebConfig sur le serveur Linux du projet (`172.20.220.10`). À la fin, le site s'ouvre sur **`https://172.20.220.10/`** avec un compte admin. Il ne démarre pas tout seul avec la machine : on le lance avec `./webconfig.sh demarrer` quand on en a besoin.
+
+Pas besoin d'Apache, de PHP ni de MySQL : le site est servi en HTTPS directement par Node.js.
 
 Durée : une quinzaine de minutes, plus la préparation des switchs.
 
 ```
-navigateur ──HTTPS──> Apache :443 ──> serveur web Node 127.0.0.1:8080 ──> API 127.0.0.1:3000 ──SSH──> switchs
-               (http:80 redirigé)     (connexion, comptes, pages)          (commandes IOS)
+navigateur ──HTTPS :443──> serveur web Node.js ──> API 127.0.0.1:3000 ──SSH──> switchs
+  (http :80 renvoie       (connexion, comptes,     (commandes IOS)
+   vers https)             pages)
 ```
 
-Seul Apache est joignable depuis le réseau. Le serveur web et l'API n'écoutent que sur la machine elle-même.
+Seul le serveur web est joignable depuis le réseau, en HTTPS. L'API n'écoute que sur la machine elle-même.
 
 ---
 
@@ -18,12 +21,12 @@ Seul Apache est joignable depuis le réseau. Le serveur web et l'API n'écoutent
 | Quoi | Vérifier avec |
 |---|---|
 | Un serveur **Debian 12** ou **Ubuntu 22.04 / 24.04**, avec une adresse dans `172.20.0.0/16` | `hostname -I` |
-| **Apache** déjà installé (serveur LAMP) | `apache2 -v` |
 | Un compte qui peut utiliser `sudo` (pas `root` directement) | `sudo -v` |
 | L'accès à Internet pour Node.js et les paquets npm (pendant l'installation seulement) | `curl -I https://registry.npmjs.org` |
 | Des switchs **préparés** : IP dans le VLAN 99, compte `api-admin` en `privilege 15`, SSH | voir l'étape 2 |
+| Le port **443** libre, si possible (sinon le site sera sur 8443) | `sudo ss -ltnp 'sport = :443'` (rien ne doit s'afficher) |
 
-L'installeur n'installe pas Apache, ne le met pas à jour et ne modifie aucun site existant. Il n'utilise ni PHP ni MySQL.
+Si Apache est installé (ancien serveur LAMP), il occupe en général les ports 80 et 443. L'installeur propose de l'arrêter. Sinon, WebConfig se met sur le port 8443.
 
 ## 2. Préparer les switchs
 
@@ -42,7 +45,7 @@ On doit arriver directement au prompt `SW1#`. Taper `exit`.
 
 ## 3. Récupérer le projet
 
-Dans le dossier personnel du compte qui fera tourner WebConfig (jamais dans `/var/www/html`) :
+Dans le dossier personnel du compte qui fera tourner WebConfig :
 
 ```bash
 sudo apt update && sudo apt install -y git curl
@@ -59,11 +62,12 @@ Vérifier la liste des switchs dans `api/config/switchs.json` (nom et IP de chac
 ./install.sh
 ```
 
-Il pose trois questions :
+Il pose ces questions :
 
 1. le mot de passe `sudo` du compte ;
 2. le **mot de passe SSH** du compte `api-admin` des switchs (celui de l'étape 2) ;
-3. l'**identifiant** du compte admin du site (`admin` si on appuie sur Entrée) et son **mot de passe**, deux fois (10 caractères minimum).
+3. l'**identifiant** du compte admin du site (`admin` si on appuie sur Entrée) et son **mot de passe**, deux fois (10 caractères minimum) ;
+4. seulement si Apache occupe le port 443 : faut-il l'arrêter ? Répondre `o` si le serveur ne sert plus d'autres sites, sinon Entrée (WebConfig ira sur le port 8443).
 
 Rien ne s'affiche pendant qu'on tape un mot de passe : c'est normal.
 
@@ -75,17 +79,21 @@ Ce qu'il fait, dans l'ordre :
 | Dépendances | `npm ci` dans `api/` et `web/` |
 | Configuration | crée `api/.env` et `web/.env` (droits `600`), fait écouter l'API sur `127.0.0.1` seulement, génère une clé d'API partagée entre l'API et le site |
 | Compte admin | crée le premier compte admin du site (mot de passe enregistré en empreinte scrypt, jamais en clair) |
-| Services | `webconfig-api` et `webconfig-web` dans systemd : démarrage automatique, redémarrage en cas de plantage, système en lecture seule pour eux sauf leur dossier `data/` |
-| Certificat | crée un certificat HTTPS pour les adresses IP et le nom du serveur, valable 825 jours, dans `/etc/ssl/webconfig/` |
-| Apache | active les modules `proxy`, `proxy_http`, `headers`, `ssl` ; ajoute `/webconfig/` ; redirige `http://` vers `https://` ; ajoute un site HTTPS sur le port 443 s'il n'y en a pas encore ; vérifie la configuration (`configtest`) avant de recharger Apache |
-| Pare-feu | si `ufw` est actif : ouvre 80 et 443 (3000 et 8080 restent fermés) |
-| Vérification | teste l'API, le serveur web, Apache en HTTPS et la redirection HTTP |
+| Certificat | crée un certificat HTTPS pour les adresses IP et le nom du serveur, valable 825 jours, dans `web/data/tls/` |
+| Ancienne installation | si WebConfig avait été installé derrière Apache (`/webconfig/`), le retire d'Apache et reprend son certificat |
+| Port | 443 s'il est libre, avec le port 80 qui renvoie vers `https://` ; sinon 8443 |
+| Services | `webconfig-api` et `webconfig-web` dans systemd, **sans démarrage automatique** ; redémarrage en cas de plantage ; système en lecture seule pour eux sauf leur dossier `data/` |
+| Pare-feu | si `ufw` est actif : ouvre le port du site (et 80) ; 3000 reste fermé |
+| Vérification | démarre WebConfig, teste l'API, le site en HTTPS et la redirection HTTP |
 
 La fin ressemble à ceci :
 
 ```
-WebConfig est installé.
-Ouvrir depuis un poste du réseau : https://172.20.220.10/webconfig/
+WebConfig est installé et démarré.
+Ouvrir depuis un poste du réseau : https://172.20.220.10/
+
+Démarrer / arrêter (pas de démarrage automatique avec la machine) :
+  ./webconfig.sh demarrer     ./webconfig.sh arreter     ./webconfig.sh etat
 
 Le navigateur va prévenir que le certificat n'est pas reconnu : il a été créé
 pour ce serveur, sans autorité de certification. Vérifier que l'empreinte
@@ -95,11 +103,11 @@ SHA-256 montrée par le navigateur est bien celle-ci, puis accepter :
 
 **Noter cette empreinte** : elle sert à vérifier le certificat à la première connexion (étape 5).
 
-Si une vérification échoue, l'installeur le dit et donne la commande pour voir le journal. Voir [Dépannage](#9-dépannage).
+Si une vérification échoue, l'installeur le dit et donne la commande pour voir le journal. Voir [Dépannage](#10-dépannage).
 
 ## 5. Première connexion
 
-1. Depuis un poste du réseau, ouvrir `https://172.20.220.10/webconfig/`.
+1. Depuis un poste du réseau, ouvrir l'adresse donnée par l'installeur, par exemple `https://172.20.220.10/`.
 2. Le navigateur prévient que la connexion n'est pas privée. C'est attendu : le certificat a été créé par le serveur lui-même, aucune autorité ne l'a signé.
    - Chrome / Edge : cliquer le message d'avertissement → **Le certificat n'est pas valide** → onglet **Détails** : l'empreinte SHA-256 doit être celle notée à l'étape 4. Puis **Paramètres avancés** → **Continuer vers le site**.
    - Firefox : **Avancé** → **Afficher le certificat** pour l'empreinte, puis **Accepter le risque et poursuivre**.
@@ -107,7 +115,7 @@ Si une vérification échoue, l'installeur le dit et donne la commande pour voir
 
 Si l'empreinte ne correspond pas, ne pas continuer : quelqu'un s'intercale entre le poste et le serveur.
 
-Pour ne plus avoir l'avertissement sur les postes de la salle, on peut installer le certificat comme « autorité de confiance » sur chaque poste (fichier `/etc/ssl/webconfig/webconfig.crt` du serveur, à copier ; il ne contient rien de secret), ou le remplacer par un certificat de l'établissement (étape 8).
+Pour ne plus avoir l'avertissement sur les postes de la salle, on peut installer le certificat comme « autorité de confiance » sur chaque poste (fichier `web/data/tls/webconfig.crt` du serveur, à copier ; il ne contient rien de secret), ou le remplacer par un certificat de l'établissement (étape 9).
 
 ## 6. Créer les comptes de l'équipe
 
@@ -124,7 +132,7 @@ Dans le site, cliquer son identifiant en haut à droite. La fenêtre du compte p
 
 Chacun change son propre mot de passe dans la même fenêtre. Les droits sont vérifiés par le serveur : un utilisateur qui tenterait une action admin à la main reçoit un refus.
 
-La même gestion existe en ligne de commande sur le serveur, utile si le mot de passe admin est perdu :
+La même gestion existe en ligne de commande sur le serveur, utile si le mot de passe admin est perdu (pas besoin de redémarrer) :
 
 ```bash
 cd ~/WebConfig/web
@@ -143,70 +151,68 @@ git pull
 ./install.sh
 ```
 
-L'installeur garde les `.env`, les comptes, les switchs ajoutés depuis le site, les couleurs et le certificat. Il remet à jour les dépendances, les services et la configuration d'Apache, puis redémarre WebConfig. Les personnes connectées devront se reconnecter.
+L'installeur garde les `.env`, les comptes, les switchs ajoutés depuis le site, les couleurs et le certificat. Il remet à jour les dépendances et les services, puis redémarre WebConfig. Les personnes connectées devront se reconnecter.
 
 ## 8. Démarrer et arrêter WebConfig
 
-L'installeur crée deux services, `webconfig-api` et `webconfig-web`, qui démarrent avec la machine.
+WebConfig **ne démarre pas tout seul** avec la machine. Depuis le dossier du projet :
 
 ```bash
-sudo systemctl stop webconfig-api webconfig-web     # arrêter
-sudo systemctl start webconfig-api webconfig-web    # démarrer
-sudo systemctl restart webconfig-api webconfig-web  # redémarrer
-systemctl status webconfig-api webconfig-web        # voir s'ils tournent
+cd ~/WebConfig
+./webconfig.sh demarrer     # lancer l'API et le site
+./webconfig.sh arreter      # les arrêter
+./webconfig.sh etat         # tournent-ils ? à quelle adresse ?
+./webconfig.sh redemarrer   # après une modification d'un .env
+./webconfig.sh journal      # les 50 derniers messages de chacun
 ```
 
-**Ne pas démarrer avec la machine** (lancer WebConfig seulement à la demande) :
+- Le script demande le mot de passe `sudo` : il pilote les services `webconfig-api` et `webconfig-web`.
+- Une fois démarré, WebConfig continue de tourner quand on ferme le terminal, jusqu'à `arreter` ou l'extinction de la machine.
+- Ne pas lancer `npm start` à la main en plus : le port serait déjà pris.
 
-```bash
-sudo systemctl disable --now webconfig-api webconfig-web   # arrête et coupe le démarrage auto
-sudo systemctl enable --now webconfig-api webconfig-web    # pour le remettre
-```
-
-- Relancer `./install.sh` remet le démarrage automatique : refaire `disable` ensuite si on n'en veut pas.
-- Apache continue de tourner (il sert les autres sites du LAMP) : WebConfig arrêté, `/webconfig/` répond 503.
-- Ne pas lancer `npm start` à la main en plus des services : le port serait déjà pris.
+Pour qu'il démarre quand même avec la machine : `sudo systemctl enable webconfig-api webconfig-web` (et `disable` pour revenir en arrière). Relancer `./install.sh` remet le mode « sans démarrage automatique ».
 
 ## 9. Réglages utiles
 
-Après chaque modification d'un `.env` : `sudo systemctl restart webconfig-api webconfig-web`.
+Après chaque modification d'un `.env` : `./webconfig.sh redemarrer`.
 
 | Fichier | Variable | Rôle |
 |---|---|---|
 | `api/.env` | `SSH_MOT_DE_PASSE` | mot de passe de `api-admin` sur les switchs |
 | `api/.env` | `INTERFACES_PROTEGEES`, `VLAN_PROTEGES` | ports et VLAN que personne ne peut modifier depuis le site |
 | `api/.env` | `TELNET_PORT` | port Telnet des switchs ajoutés en Telnet (23) |
+| `web/.env` | `PORT` | port HTTPS du site (443, ou 8443 si 443 était pris) |
+| `web/.env` | `PORT_REDIRECTION_HTTP` | port HTTP qui renvoie vers HTTPS (80 ; vide = aucun) |
 | `web/.env` | `SESSION_INACTIVITE_MIN` | déconnexion après N minutes sans activité (30) |
 | `web/.env` | `SESSION_MAX_HEURES` | durée maximale d'une session (8) |
 
-**Utiliser un autre certificat** (par exemple fourni par l'établissement) : remplacer les deux fichiers, puis recharger Apache.
+**Passer de 8443 à 443** (Apache arrêté entre-temps) : relancer `./install.sh`, il reprend le port 443 dès qu'il est libre.
+
+**Utiliser un autre certificat** (par exemple fourni par l'établissement) : remplacer les deux fichiers, puis redémarrer.
 
 ```bash
-sudo cp mon-certificat.crt /etc/ssl/webconfig/webconfig.crt
-sudo cp ma-cle.key /etc/ssl/webconfig/webconfig.key
-sudo chmod 600 /etc/ssl/webconfig/webconfig.key
-sudo systemctl reload apache2
+cp mon-certificat.crt ~/WebConfig/web/data/tls/webconfig.crt
+cp ma-cle.key ~/WebConfig/web/data/tls/webconfig.key
+chmod 600 ~/WebConfig/web/data/tls/*
+./webconfig.sh redemarrer
 ```
 
-**Refaire le certificat** (l'adresse IP du serveur a changé) : `sudo rm -r /etc/ssl/webconfig` puis `./install.sh`.
-
-**Si le serveur avait déjà un site HTTPS** sur le port 443, l'installeur ne crée pas le sien : `/webconfig/` est ajouté au site existant, avec son certificat.
+**Refaire le certificat** (l'adresse IP du serveur a changé) : `rm -r ~/WebConfig/web/data/tls` puis `./install.sh`.
 
 ## 10. Dépannage
 
 | Symptôme | À faire |
 |---|---|
 | L'installeur dit « API ne répond pas » | `journalctl -u webconfig-api -n 50` (souvent : `.env` mal rempli) |
-| L'installeur dit « serveur web ne répond pas » | `journalctl -u webconfig-web -n 50` |
-| L'installeur dit « Apache HTTPS ne répond pas » | `sudo tail -n 30 /var/log/apache2/error.log` et `sudo apache2ctl -S` |
-| `apache2ctl configtest` refuse la configuration | l'installeur a retiré WebConfig d'Apache, qui tourne comme avant ; le message d'Apache dit la ligne en cause |
+| L'installeur dit « site (HTTPS) ne répond pas » | `journalctl -u webconfig-web -n 50` |
+| « Port 443 déjà utilisé » dans le journal | un autre programme a pris le port (souvent Apache) : `sudo ss -ltnp 'sport = :443'`, l'arrêter, puis `./install.sh` |
+| La page ne s'ouvre pas du tout | WebConfig est peut-être arrêté : `./webconfig.sh etat`, puis `./webconfig.sh demarrer` |
 | La page reste sur la connexion, « % Login invalid » | identifiant ou mot de passe faux ; après 5 essais, 15 minutes de blocage. Mot de passe perdu : `npm run compte -- mot-de-passe <nom>` sur le serveur |
-| « Serveur API injoignable » dans la page | `sudo systemctl restart webconfig-api`, puis son journal |
+| « Serveur API injoignable » dans la page | `./webconfig.sh redemarrer`, puis `./webconfig.sh journal` |
 | Un switch n'apparaît pas | il ne répond pas : bouton orange « N switchs inaccessibles » ; voir Doc, chapitre 13 |
-| Les débits en direct ne bougent pas | vérifier que la ligne `ProxyPass` de `/etc/apache2/conf-available/webconfig.conf` a `flushpackets=on` |
 | Le navigateur refuse le site même après « Continuer » | le site envoie `Strict-Transport-Security` : après un changement de certificat, effacer les données du site dans le navigateur |
 
-Voir l'état des services : `systemctl status webconfig-api webconfig-web`. Suivre le journal en direct : `journalctl -u webconfig-web -f` (chaque ligne donne l'IP, le compte, l'action et le résultat).
+Suivre le journal du site en direct : `journalctl -u webconfig-web -f` (chaque ligne donne l'IP, le compte, l'action et le résultat).
 
 ## 11. Sauvegarder
 
@@ -218,7 +224,7 @@ Ces fichiers ne sont pas dans Git. Les copier régulièrement en lieu sûr (ils 
 | `api/data/switchs-ajoutes.json` | switchs ajoutés depuis le site, avec leur mot de passe |
 | `web/data/comptes.json` | comptes du site (empreintes des mots de passe) |
 | `web/data/preferences.json` | couleurs des VLAN |
-| `/etc/ssl/webconfig/` | certificat HTTPS et sa clé |
+| `web/data/tls/` | certificat HTTPS et sa clé |
 
 ```bash
 cd ~/WebConfig
@@ -229,17 +235,13 @@ chmod 600 ~/webconfig-sauvegarde-*.tar.gz
 ## 12. Désinstaller
 
 ```bash
-sudo systemctl disable --now webconfig-api webconfig-web
+cd ~/WebConfig && ./webconfig.sh arreter
 sudo rm /etc/systemd/system/webconfig-api.service /etc/systemd/system/webconfig-web.service
 sudo systemctl daemon-reload
-sudo a2disconf webconfig
-sudo a2dissite webconfig-ssl
-sudo systemctl reload apache2
-sudo rm -r /etc/ssl/webconfig /etc/apache2/conf-available/webconfig.conf /etc/apache2/sites-available/webconfig-ssl.conf
 rm -r ~/WebConfig
 ```
 
-Les modules Apache activés (`proxy`, `proxy_http`, `headers`, `ssl`) restent activés : ils peuvent servir à d'autres sites. Node.js reste installé (`sudo apt remove nodejs` pour l'enlever).
+Node.js reste installé (`sudo apt remove nodejs` pour l'enlever). Si Apache avait été arrêté par l'installeur et qu'on veut le remettre : `sudo systemctl enable --now apache2`.
 
 ---
 
