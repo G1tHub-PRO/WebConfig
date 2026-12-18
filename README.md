@@ -43,7 +43,7 @@ cd WebConfig
 ./install.sh
 ```
 
-L'installeur installe l'API et le site, génère la clé d'API, demande le mot de passe du compte **admin** et crée le certificat HTTPS. Le site est servi en HTTPS directement par Node.js et s'ouvre sur `https://172.20.220.10/` (ou `https://172.20.220.10:8443/` si le port 443 est déjà pris, par exemple par Apache).
+L'installeur installe l'API et le site, génère la clé d'API, demande le mot de passe du compte **admin** et crée le certificat HTTPS. Le site est servi en HTTPS directement par Node.js et s'ouvre sur `https://172.20.220.10:61443/`.
 
 Guide complet (questions de l'installeur, certificat, comptes, mise à jour, dépannage, sauvegarde, désinstallation) : **[docs/installation.md](docs/installation.md)**.
 
@@ -70,7 +70,7 @@ Détails : [docs/installation.md](docs/installation.md#8-démarrer-et-arrêter-w
 | Élément | Rôle |
 |---|---|
 | **Poste client** | L'utilisateur ouvre le site dans son navigateur, en HTTPS, et se connecte avec son compte. |
-| **Serveur Web (Node.js)** | Seule porte d'entrée, sur le port 443 en HTTPS (le port 80 renvoie vers `https://`). Sert les pages, gère les comptes et les sessions, vérifie les droits de chaque demande, puis l'envoie au serveur API. |
+| **Serveur Web (Node.js)** | Seule porte d'entrée, en HTTPS sur le port 61443. Sert les pages, gère les comptes et les sessions, vérifie les droits de chaque demande, puis l'envoie au serveur API. |
 | **Serveur API (Node.js)** | Reçoit les demandes en HTTP/JSON (avec la clé d'API), se connecte aux switchs en SSH ou en Telnet, envoie les commandes IOS et renvoie les résultats en JSON. N'écoute que sur `127.0.0.1:3000`. |
 | **Switchs Cisco 2960 Plus** | 24 ports FastEthernet + 2 ports Gigabit, IOS 15 avec image k9 (SSH). Administrés par le VLAN 99. |
 
@@ -83,7 +83,7 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 | Adresse | Machine |
 |---|---|
 | `172.20.1.1` | Passerelle (existante) |
-| `172.20.220.10` | Serveur WebConfig : site en HTTPS (`https://172.20.220.10/`), API en local |
+| `172.20.220.10` | Serveur WebConfig : site en HTTPS (`https://172.20.220.10:61443/`), API en local |
 | `172.20.220.11` | SW1 (interface VLAN 99) |
 | `172.20.220.12` | SW2 (interface VLAN 99) |
 | `172.20.220.13` à `.19` | Switchs suivants |
@@ -203,7 +203,7 @@ Mode d'emploi : [web/README.md](web/README.md). La documentation complète est d
 
 - **Mots de passe** : ceux des switchs uniquement dans `api/.env` et `api/data/`, ignorés par Git (droits `600`). Ne jamais commiter de vrai mot de passe : le dépôt est public.
 - **Connexion au site** : obligatoire, avec les [deux rôles](#comptes-et-droits). Les droits sont vérifiés par le serveur, pas seulement cachés dans la page. Mots de passe des comptes en empreinte scrypt, blocage 15 minutes après 5 essais ratés, session fermée après 30 minutes sans activité.
-- **HTTPS** : l'installeur crée un certificat ; Node.js sert le site en HTTPS (TLS 1.2 et 1.3) et renvoie `http://` vers `https://`.
+- **HTTPS** : l'installeur crée un certificat ; Node.js sert le site en HTTPS (TLS 1.2 et 1.3) et n'accepte pas le HTTP simple.
 - **Clé d'API** : l'API n'écoute que sur `127.0.0.1` et l'installeur génère une clé partagée avec le site.
 - **Rapport du test de sécurité** (failles trouvées, corrigées, risques restants) : [docs/securite.md](docs/securite.md).
 - **Accès SSH aux switchs** : pas de filtrage par IP, n'importe quel PC du réseau peut se connecter en SSH avec le compte `api-admin`. La sécurité repose donc sur un **mot de passe fort** pour `api-admin` et sur le blocage après 5 essais ratés (`login block-for 120 attempts 5 within 60`).

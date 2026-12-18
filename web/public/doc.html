@@ -60,7 +60,7 @@
             <h2><span class="chapitre__n">01</span>Démarrer</h2>
             <p>WebConfig configure les switchs Cisco 2960 Plus de la baie depuis un navigateur, sans taper de commandes. La page est la baie vue de face : chaque switch y est dessiné avec ses vrais ports, ses LED et ses câbles.</p>
             <ol class="etapes">
-              <li>Ouvrir l'adresse du site donnée par la personne qui l'a installé, par exemple <code>https://172.20.220.10/</code>, et se connecter avec son identifiant et son mot de passe.</li>
+              <li>Ouvrir l'adresse du site donnée par la personne qui l'a installé, par exemple <code>https://172.20.220.10:61443/</code>, et se connecter avec son identifiant et son mot de passe.</li>
               <li>Cliquer l'étiquette blanche d'un switch (<code>SW1</code>) : sa fiche s'ouvre avec le modèle, la version d'IOS, le numéro de série et l'uptime.</li>
               <li>Cliquer un port : sa fiche montre son état, son VLAN, ses débits en direct et le formulaire pour le régler.</li>
               <li>Après des modifications, maintenir <strong>write memory</strong> pour les garder au redémarrage du switch.</li>
@@ -119,7 +119,7 @@
             <dl class="definitions">
               <dt>Lire</dt><dd>La <code>running-config</code>. Les lignes <code>interface …</code> sont cliquables et ouvrent le port.</dd>
               <dt>Éditer</dt><dd>La <code>running-config</code> modifiable. Seules les lignes changées sont envoyées, après un aperçu des commandes.</dd>
-              <dt>Commandes</dt><dd>Une console IOS. Les commandes de lecture (<code>show</code>, <code>ping</code>, <code>traceroute</code>) et la configuration sont permises ; les commandes dangereuses sont refusées (<code>reload</code>, <code>erase</code>, comptes et mots de passe, lignes VTY, clés SSH, VTP…), même abrégées.</dd>
+              <dt>Commandes</dt><dd>Une console IOS. Les commandes de lecture (<code>show</code>, <code>ping</code>, <code>traceroute</code>) et la configuration sont permises ; les commandes dangereuses sont refusées (<code>reload</code>, <code>erase</code>, comptes et mots de passe, lignes VTY, clés SSH, VTP…), même abrégées. Pendant la frappe, une liste propose la suite de la commande (mots-clés, ports et VLAN du switch, syntaxe attendue) : <kbd>Tab</kbd> complète, les flèches choisissent, <kbd>Échap</kbd> ferme la liste. L'invite suit le mode : <code>SW1(config-if)#</code> après <code>interface …</code>.</dd>
               <dt>Réglages</dt><dd>Nom du switch, IP de gestion, passerelle et bannière, par formulaire.</dd>
             </dl>
             <p class="remarque">Changer l'IP de gestion peut faire perdre le switch : WebConfig le joint par cette adresse. Mettre aussi à jour la liste des switchs du serveur (chapitre 08).</p>

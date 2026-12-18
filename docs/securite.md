@@ -25,7 +25,7 @@ Les tests automatiques correspondants sont dans `web/test/connexion.test.js` (co
 | 4 | **Moyenne** | Requêtes d'un autre site : une page piégée ouverte par un membre de l'équipe pouvait déclencher `write memory` (POST sans corps). | Cookie `SameSite=Strict`, refus des requêtes dont l'`Origin` ou `Sec-Fetch-Site` montre un autre site, corps JSON obligatoire. |
 | 5 | **Moyenne** | La running-config (avec les mots de passe « type 7 », qui se décodent en une seconde, et les empreintes des comptes) était lisible par tous. | Réservée à l'admin, comme la console et l'édition. |
 | 6 | **Faible** | En-têtes de sécurité incomplets, réponses de l'API gardées en cache par le navigateur. | `X-Frame-Options`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy`, CSP plus stricte (`form-action`, `base-uri`, `object-src`), `Cache-Control: no-store`. |
-| 7 | **Faible** | Les services tournaient avec tous les droits du compte. | Services systemd durcis : système en lecture seule sauf `data/`, pas de nouveaux privilèges, aucune capacité sauf ouvrir les ports 80 et 443 pour le site, `/tmp` privé, fichiers créés en `600`. |
+| 7 | **Faible** | Les services tournaient avec tous les droits du compte. | Services systemd durcis : système en lecture seule sauf `data/`, pas de nouveaux privilèges, aucune capacité, `/tmp` privé, fichiers créés en `600`. |
 
 ## Ce qui a tenu sans changement
 

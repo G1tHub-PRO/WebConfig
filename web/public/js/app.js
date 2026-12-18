@@ -681,6 +681,14 @@ async function demarrer() {
     },
     ouvrirPort: (nom, port) => actions.choisirPort(nom, port),
     protections: () => etat.protections,
+    // Ports et VLAN du switch, pour les suggestions de la console
+    contexte: (nom) => {
+      const d = etat.donnees.get(nom);
+      return {
+        ports: [...(d?.ports?.keys() ?? [])],
+        vlans: (d?.infos?.vlans ?? []).filter((v) => v.id < 1002).map(({ id, nom: n }) => ({ id, nom: n })),
+      };
+    },
   });
   const ouvrirAjout = brancherAjout();
   panneauPonts = creerPanneauPonts($('ponts'), {
