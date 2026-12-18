@@ -1,0 +1,250 @@
+/* =====================================================================
+   Documentation : dans la même baie que l'interface.
+   À gauche, un panneau de brassage noir : un port par chapitre (01, 02...).
+   À droite, le texte sur une plaque, les commandes dans un terminal série.
+   ===================================================================== */
+
+.doc {
+  display: grid;
+  grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  padding: 22px clamp(10px, 2vw, 28px) 60px;
+}
+
+/* ---- Panneau de brassage (sommaire) ---- */
+.brassage {
+  position: sticky;
+  top: 12px;
+  padding: 12px 10px 14px;
+  background: var(--facade);
+  border: 1px solid #000;
+  border-radius: 2px;
+  box-shadow: 0 6px 16px var(--ombre), inset 0 1px 0 rgb(255 255 255 / .06);
+}
+.brassage__titre {
+  margin: 0 0 10px 4px;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--serigraphie);
+}
+.brassage__ports {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brassage__ports a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 2px;
+  color: var(--serigraphie);
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+/* le numéro est un trou RJ45, avec ses contacts dorés */
+.brassage__n {
+  flex: none;
+  display: grid;
+  place-items: end center;
+  width: 34px;
+  height: 26px;
+  padding-bottom: 2px;
+  box-sizing: border-box;
+  background:
+    linear-gradient(90deg, #8c7a48 0 45%, transparent 45%) 50% 30% / 9% 16% repeat-x,
+    #08090a;
+  box-shadow: inset 0 2px 3px #000;
+  clip-path: polygon(0 22%, 32% 22%, 32% 0, 68% 0, 68% 22%, 100% 22%, 100% 100%, 0 100%);
+  font-family: var(--mono);
+  font-size: .62rem;
+  color: #7d848b;
+}
+.brassage__ports a:hover { background: var(--facade-claire); color: var(--ruban); }
+.brassage__ports a:hover .brassage__n,
+.brassage__ports a[aria-current="true"] .brassage__n { color: var(--led-verte); }
+/* chapitre en cours : le port est "relié", sa LED s'allume */
+.brassage__ports a[aria-current="true"] { color: var(--ruban); }
+.brassage__ports a[aria-current="true"]::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  background: var(--led-verte);
+  box-shadow: 0 0 6px var(--led-verte);
+}
+.brassage__fort a { color: var(--ruban); }
+
+/* ---- Texte ---- */
+.doc__texte {
+  max-width: 88ch;
+  padding: clamp(16px, 2.4vw, 34px);
+  background: var(--fond-carte);
+  border: 1px solid var(--trait);
+  border-radius: 2px;
+  box-shadow: 0 6px 16px var(--ombre);
+  font-size: 1.06rem;
+  line-height: 1.55;
+}
+.chapitre { scroll-margin-top: 14px; }
+.chapitre + .chapitre {
+  margin-top: 38px;
+  padding-top: 26px;
+  border-top: 1px dashed var(--trait);
+}
+.chapitre h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 14px;
+  font-size: clamp(1.5rem, 1.8vw, 2rem);
+  line-height: 1.1;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  color: var(--texte-fort);
+}
+/* le numéro du chapitre façon étiquette de titreuse */
+.chapitre__n {
+  padding: 2px 7px;
+  background: var(--ruban);
+  color: #16191c;
+  font-family: var(--mono);
+  font-size: .8rem;
+  letter-spacing: 0;
+}
+.chapitre h3 {
+  margin: 28px 0 8px;
+  font-size: 1.2rem;
+  letter-spacing: .02em;
+  color: var(--texte-fort);
+}
+.chapitre p, .chapitre ul, .chapitre ol { margin: 0 0 12px; }
+.chapitre li + li { margin-top: 4px; }
+.etapes { padding-left: 1.4em; }
+.etapes li::marker { font-family: var(--mono); font-size: .85em; color: var(--texte-doux); }
+
+.doc code, .doc kbd {
+  font-family: var(--mono);
+  font-size: .82em;
+}
+.doc :not(pre) > code {
+  overflow-wrap: normal;
+  padding: 1px 4px;
+  background: var(--champ);
+  border: 1px solid var(--trait-doux);
+  border-radius: 2px;
+}
+.doc kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--bouton-bord);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--bouton);
+}
+
+.remarque {
+  padding: 8px 12px;
+  border-left: 3px solid var(--attention);
+  background: rgb(255 173 31 / .07);
+}
+
+.definitions {
+  display: grid;
+  grid-template-columns: minmax(9rem, max-content) 1fr;
+  gap: 6px 16px;
+  margin: 0 0 12px;
+}
+.definitions dt { font-weight: 700; color: var(--texte-fort); }
+.definitions dd { margin: 0; }
+
+.valeurs {
+  width: 100%;
+  margin: 6px 0 14px;
+  border-collapse: collapse;
+  font-size: .95rem;
+}
+.valeurs code { white-space: nowrap; }
+.valeurs th, .valeurs td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--trait);
+  text-align: left;
+  vertical-align: top;
+}
+.valeurs th {
+  font-family: var(--mono);
+  font-size: .7rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  color: var(--texte-doux);
+}
+
+/* ---- Commandes : un terminal série (fond noir, texte du switch) ---- */
+.ios, .shell {
+  position: relative;
+  margin: 8px 0 14px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: #0a0c0d;
+  border: 1px solid #000;
+  border-left: 4px solid var(--console-bleu);
+  border-radius: 2px;
+  color: #cfd6cf;
+  font-size: .95rem;
+  line-height: 1.5;
+}
+.shell { border-left-color: var(--texte-doux); }
+.ios code, .shell code { background: none; border: 0; padding: 0; font-size: .82rem; }
+/* ce qu'il faut remplacer par ses propres valeurs */
+.a-remplacer {
+  color: var(--led-orange);
+  font-weight: 600;
+}
+.doc :not(pre) > code.a-remplacer { color: var(--led-orange); }
+
+.copier {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  border: 1px solid #3b4046;
+  border-radius: 2px;
+  background: #1b1f23;
+  color: #9aa1a8;
+  font-family: var(--mono);
+  font-size: .65rem;
+  cursor: pointer;
+}
+.copier:hover { color: #f4f5f6; border-color: #5b6168; }
+.copier[data-fait] { color: var(--led-verte); border-color: var(--led-verte); }
+
+@media (max-width: 860px) {
+  .doc { grid-template-columns: 1fr; }
+  .brassage { position: static; }
+  .brassage__ports { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .definitions { grid-template-columns: 1fr; }
+  .definitions dd { margin-bottom: 6px; }
+}
+
+/* thème clair : la plaque devient claire, le panneau et le terminal restent noirs (matériel) */
+[data-theme="clair"] .remarque { background: rgb(255 173 31 / .12); }
+
+/* chapitre réservé au compte admin */
+.reserve, .reserve--texte {
+  align-self: center;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 2px;
+  background: var(--attention);
+  color: #111;
+  font-family: var(--mono);
+  font-size: .62rem;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+.reserve--texte { margin-left: 0; vertical-align: .1em; }

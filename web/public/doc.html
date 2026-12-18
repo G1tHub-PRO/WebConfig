@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="sombre">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebConfig · documentation</title>
+  <script src="js/theme-initial.js"></script>
+  <link rel="stylesheet" href="css/baie.css">
+  <link rel="stylesheet" href="css/doc.css">
+  <script type="module" src="js/doc.js"></script>
+</head>
+<body>
+  <!--
+    Documentation de WebConfig, dans la même baie que l'interface.
+    Chaque chapitre est un port du panneau de brassage de gauche (01, 02...) :
+    cliquer un port amène au chapitre.
+  -->
+  <div class="baie">
+    <div class="rail rail--gauche" aria-hidden="true"></div>
+
+    <main class="interieur">
+      <header class="obturateur">
+        <div class="obturateur__titre">
+          <div class="vis" aria-hidden="true"></div>
+          <h1 class="titre">WebConfig</h1>
+          <p class="sous-titre">documentation</p>
+        </div>
+        <div class="actions-globales">
+          <a class="bouton bouton--fort" href="./">Retour à la baie</a>
+        </div>
+        <div class="reglages-page"><div class="vis" aria-hidden="true"></div></div>
+      </header>
+
+      <div class="doc">
+        <!-- Panneau de brassage : le sommaire -->
+        <nav class="brassage" aria-label="Chapitres">
+          <p class="brassage__titre">Chapitres</p>
+          <ol class="brassage__ports">
+            <li><a href="#demarrer"><span class="brassage__n">01</span>Démarrer</a></li>
+            <li><a href="#facade"><span class="brassage__n">02</span>Façade et LED</a></li>
+            <li><a href="#port"><span class="brassage__n">03</span>Régler un port</a></li>
+            <li><a href="#plusieurs"><span class="brassage__n">04</span>Plusieurs ports</a></li>
+            <li><a href="#vlan"><span class="brassage__n">05</span>VLAN</a></li>
+            <li><a href="#console"><span class="brassage__n">06</span>Config du switch</a></li>
+            <li><a href="#sauver"><span class="brassage__n">07</span>write memory</a></li>
+            <li><a href="#switchs"><span class="brassage__n">08</span>Ajouter un switch</a></li>
+            <li><a href="#boucles"><span class="brassage__n">09</span>Boucles</a></li>
+            <li><a href="#page"><span class="brassage__n">10</span>Recherche, thèmes</a></li>
+            <li><a href="#protections"><span class="brassage__n">11</span>Protections</a></li>
+            <li class="brassage__fort"><a href="#preparer"><span class="brassage__n">12</span>Préparer un switch</a></li>
+            <li><a href="#depannage"><span class="brassage__n">13</span>Dépannage</a></li>
+            <li><a href="#securite"><span class="brassage__n">14</span>Comptes, sécurité</a></li>
+          </ol>
+        </nav>
+
+        <article class="doc__texte">
+
+          <section id="demarrer" class="chapitre">
+            <h2><span class="chapitre__n">01</span>Démarrer</h2>
+            <p>WebConfig configure les switchs Cisco 2960 Plus de la baie depuis un navigateur, sans taper de commandes. La page est la baie vue de face : chaque switch y est dessiné avec ses vrais ports, ses LED et ses câbles.</p>
+            <ol class="etapes">
+              <li>Ouvrir l'adresse du site donnée par la personne qui l'a installé, par exemple <code>https://172.20.220.10/webconfig/</code>, et se connecter avec son identifiant et son mot de passe.</li>
+              <li>Cliquer l'étiquette blanche d'un switch (<code>SW1</code>) : sa fiche s'ouvre avec le modèle, la version d'IOS, le numéro de série et l'uptime.</li>
+              <li>Cliquer un port : sa fiche montre son état, son VLAN, ses débits en direct et le formulaire pour le régler.</li>
+              <li>Après des modifications, maintenir <strong>write memory</strong> pour les garder au redémarrage du switch.</li>
+            </ol>
+            <p>Il y a deux sortes de comptes. Un compte <strong>utilisateur</strong> voit tous les switchs, règle les ports (sauf les ports protégés) et fait <code>write memory</code>. Un compte <strong>admin</strong> peut tout faire : la console et la configuration, les VLAN, les boucles, l'ajout et le retrait de switchs, et les comptes du site. Les chapitres réservés à l'admin portent la marque <span class="reserve reserve--texte">admin</span>.</p>
+            <p>À la première visite, un tuto pas à pas s'ouvre tout seul. On le revoit avec le bouton <kbd>?</kbd> ou la touche <kbd>F1</kbd>.</p>
+            <p class="remarque">Avant chaque modification, la page affiche les commandes IOS qui vont être tapées sur le switch. Le journal en bas de page garde la trace de tout ce qui a été fait, à la façon des messages syslog.</p>
+          </section>
+
+          <section id="facade" class="chapitre">
+            <h2><span class="chapitre__n">02</span>La façade et les LED</h2>
+            <p>La façade est construite d'après les ports que le switch annonce : un 8, 24 ou 48 ports a la bonne façade. Les ports impairs sont en haut, les pairs en bas, comme sur le switch.</p>
+            <dl class="definitions">
+              <dt>Câble de couleur</dt><dd>Port relié. La couleur est celle de son VLAN : VLAN 1 gris, VLAN 99 rouge, les autres selon leur numéro ou la couleur choisie. Un câble blanc rayé est un port en trunk.</dd>
+              <dt>LED SYST</dt><dd>Clignote pendant que WebConfig dialogue avec le switch, orange si le switch ne répond pas.</dd>
+              <dt>Bouton MODE</dt><dd>Change ce que montrent les LED de port : <code>STAT</code>, <code>DUPLX</code> ou <code>SPEED</code>.</dd>
+              <dt>STAT</dt><dd>Verte : lien. Clignote : trafic (plus vite quand le port est chargé). Vert et orange en alternance : erreurs sur le lien. Orange : port <code>err-disabled</code>.</dd>
+              <dt>DUPLX</dt><dd>Verte : full duplex.</dd>
+              <dt>SPEED</dt><dd>Éteinte : 10 Mb/s. Verte : 100 Mb/s. Clignotante : 1000 Mb/s.</dd>
+              <dt>Numéro barré</dt><dd>Port coupé (<code>shutdown</code>).</dd>
+              <dt>Port CONSOLE</dt><dd>Ouvre la configuration du switch (chapitre 06).</dd>
+            </dl>
+            <p>L'état des ports est relu toutes les 30 secondes. Le bouton <strong>Relire les ports</strong> le relit tout de suite.</p>
+          </section>
+
+          <section id="port" class="chapitre">
+            <h2><span class="chapitre__n">03</span>Régler un port</h2>
+            <ol class="etapes">
+              <li>Cliquer le port sur la façade.</li>
+              <li>Dans sa fiche, choisir le VLAN en cliquant un câble de couleur, le mode (accès ou trunk) et la description.</li>
+              <li>Vérifier les commandes affichées sous le formulaire, puis cliquer <strong>Régler le port</strong>.</li>
+            </ol>
+            <p><strong>Retirer un port de son VLAN</strong> : bouton « Retirer du VLAN N » sous les câbles. Le port revient dans le VLAN 1.</p>
+            <p><strong>Couper un port</strong> (<code>shutdown</code>) : le bouton se maintient appuyé, pour ne pas le faire par erreur. Le même bouton le réactive.</p>
+            <p><strong>Débits</strong> : la fiche montre le débit entrant et sortant en direct (toutes les 2 secondes) avec la courbe des 2 dernières minutes, les erreurs et les collisions.</p>
+          </section>
+
+          <section id="plusieurs" class="chapitre">
+            <h2><span class="chapitre__n">04</span>Régler plusieurs ports d'un coup</h2>
+            <p>Garder <kbd>Ctrl</kbd> enfoncé et cliquer chaque port. La fiche devient « Régler les N ports » : le VLAN, le mode et la description choisis s'appliquent à tous. <kbd>Échap</kbd> vide la sélection.</p>
+          </section>
+
+          <section id="vlan" class="chapitre">
+            <h2><span class="chapitre__n">05</span>VLAN</h2>
+            <p>Le bloc VLAN montre une bobine de câble par VLAN du switch choisi. Créer et supprimer un VLAN est réservé à l'admin ; tout le monde peut choisir le VLAN d'un port et changer les couleurs.</p>
+            <ul>
+              <li><strong>Créer</strong> : « Nouveau VLAN », numéro de 2 à 1001 et nom (lettres, chiffres, <code>_</code> et <code>-</code>).</li>
+              <li><strong>Supprimer</strong> : maintenir la croix à droite de la bobine. Les ports qui étaient dedans deviennent inactifs : la page le signale.</li>
+              <li><strong>Couleur</strong> : cliquer la bobine, choisir sur la roue ou taper un code hexadécimal. La couleur est partagée par toute l'équipe.</li>
+            </ul>
+          </section>
+
+          <section id="console" class="chapitre">
+            <h2><span class="chapitre__n">06</span>Voir et modifier la configuration<span class="reserve">admin</span></h2>
+            <p>Cliquer le port <strong>CONSOLE</strong> du switch. La fenêtre a quatre onglets :</p>
+            <dl class="definitions">
+              <dt>Lire</dt><dd>La <code>running-config</code>. Les lignes <code>interface …</code> sont cliquables et ouvrent le port.</dd>
+              <dt>Éditer</dt><dd>La <code>running-config</code> modifiable. Seules les lignes changées sont envoyées, après un aperçu des commandes.</dd>
+              <dt>Commandes</dt><dd>Une console IOS. Les commandes de lecture (<code>show</code>, <code>ping</code>, <code>traceroute</code>) et la configuration sont permises ; les commandes dangereuses sont refusées (<code>reload</code>, <code>erase</code>, comptes et mots de passe, lignes VTY, clés SSH, VTP…), même abrégées.</dd>
+              <dt>Réglages</dt><dd>Nom du switch, IP de gestion, passerelle et bannière, par formulaire.</dd>
+            </dl>
+            <p class="remarque">Changer l'IP de gestion peut faire perdre le switch : WebConfig le joint par cette adresse. Mettre aussi à jour la liste des switchs du serveur (chapitre 08).</p>
+          </section>
+
+          <section id="sauver" class="chapitre">
+            <h2><span class="chapitre__n">07</span>Sauvegarder : write memory</h2>
+            <p>Les modifications vont dans la <code>running-config</code> et sont perdues si le switch redémarre. Un compteur orange en haut rappelle combien de modifications ne sont pas encore sauvegardées. Pour les garder, maintenir le bouton <strong>write memory</strong> une seconde.</p>
+          </section>
+
+          <section id="switchs" class="chapitre">
+            <h2><span class="chapitre__n">08</span>Ajouter ou retirer un switch<span class="reserve">admin</span></h2>
+            <p>Le switch doit d'abord être préparé (chapitre 12).</p>
+            <ol class="etapes">
+              <li>Cliquer l'emplacement vide sous les switchs.</li>
+              <li>Onglet <strong>SSH</strong> (ou <strong>Telnet</strong> pour un switch sans SSH) : nom, adresse IP, utilisateur, mot de passe.</li>
+              <li><strong>Tester et ajouter</strong> : WebConfig se connecte au switch et ne l'ajoute que si la connexion marche.</li>
+            </ol>
+            <p>Le mot de passe reste sur le serveur, il n'est jamais réaffiché. Telnet n'est pas chiffré : tout passe en clair sur le réseau, à réserver aux switchs sans SSH.</p>
+            <p><strong>Retirer un switch</strong> : dans sa fiche, maintenir le bouton de retrait puis confirmer. Le switch lui-même n'est pas modifié.</p>
+            <p>Les switchs qui ne répondent pas sont cachés ; le bouton orange « N switchs inaccessibles » les montre.</p>
+          </section>
+
+          <section id="boucles" class="chapitre">
+            <h2><span class="chapitre__n">09</span>Boucles<span class="reserve">admin</span></h2>
+            <p>Le bloc <strong>Ponts et boucles</strong> signale deux câbles qui relient le même switch (ou un câble qui revient sur le switch lui-même). Pour chaque boucle, il montre les ports concernés et un bouton à maintenir pour couper le câble en trop. Un switch branché normalement n'est pas signalé.</p>
+            <p>Si le switch a coupé un port lui-même (<code>err-disabled</code> par détection de boucle), le bouton le réactive.</p>
+          </section>
+
+          <section id="page" class="chapitre">
+            <h2><span class="chapitre__n">10</span>Recherche, disposition, thèmes</h2>
+            <ul>
+              <li><strong>Recherche</strong> : la loupe ou la touche <kbd>/</kbd>. On peut taper un numéro (<code>5</code>), un nom (<code>fa0/5</code>), un VLAN (<code>vlan 10</code>) ou un morceau de description.</li>
+              <li><strong>Disposition</strong> : glisser les blocs par leur poignée et choisir leur largeur. Gardé dans le navigateur.</li>
+              <li><strong>Thème</strong> : Sombre, Clair ou Système (comme l'appareil).</li>
+            </ul>
+          </section>
+
+          <section id="protections" class="chapitre">
+            <h2><span class="chapitre__n">11</span>Ports et VLAN protégés</h2>
+            <p>Certains ports et VLAN ne peuvent pas être modifiés depuis WebConfig, pour ne jamais couper l'accès au switch : par défaut <code>Fa0/24</code> (lien vers le serveur), <code>Gi0/1</code> (uplink), le VLAN 1 et le VLAN 99 (gestion). Ils sont grisés dans la page. La liste se change dans le fichier <code>api/.env</code> du serveur (<code>INTERFACES_PROTEGEES</code>, <code>VLAN_PROTEGES</code>).</p>
+          </section>
+
+          <section id="preparer" class="chapitre chapitre--guide">
+            <h2><span class="chapitre__n">12</span>Préparer un switch pour WebConfig</h2>
+            <p>Un switch neuf ou remis à zéro n'a ni adresse IP ni compte : WebConfig ne peut pas le joindre. Cette préparation se fait une seule fois, par le câble console. Elle donne au switch une IP dans le VLAN de gestion 99, un compte pour WebConfig et SSH.</p>
+
+            <h3>Ce qu'il faut</h3>
+            <ul>
+              <li>Le câble console bleu (RJ45 vers DB9 ou USB) branché sur le port <strong>CONSOLE</strong> du switch.</li>
+              <li>Un terminal série sur le PC : PuTTY sous Windows (type <em>Serial</em>, port <code>COM3</code> par exemple, voir le Gestionnaire de périphériques), ou <code>screen /dev/ttyUSB0 9600</code> sous Linux.</li>
+              <li>Réglages : <strong>9600 bauds</strong>, 8 bits, pas de parité, 1 bit de stop, pas de contrôle de flux.</li>
+              <li>Les valeurs du switch, à choisir avant de commencer :</li>
+            </ul>
+            <table class="valeurs">
+              <thead><tr><th>Valeur</th><th>Exemple</th><th>Dans les commandes</th></tr></thead>
+              <tbody>
+                <tr><td>Nom du switch</td><td><code>SW3</code></td><td><code class="a-remplacer">SW1</code></td></tr>
+                <tr><td>IP du switch (plage 172.20.220.x)</td><td><code>172.20.220.13</code></td><td><code class="a-remplacer">172.20.220.11</code></td></tr>
+                <tr><td>Passerelle</td><td><code>172.20.1.1</code></td><td><code>172.20.1.1</code></td></tr>
+                <tr><td>Mot de passe enable</td><td>à choisir</td><td><code class="a-remplacer">MOT_DE_PASSE_ENABLE</code></td></tr>
+                <tr><td>Mot de passe du compte WebConfig</td><td>à choisir, long</td><td><code class="a-remplacer">MOT_DE_PASSE_API</code></td></tr>
+                <tr><td>Mot de passe console</td><td>à choisir</td><td><code class="a-remplacer">MOT_DE_PASSE_CONSOLE</code></td></tr>
+              </tbody>
+            </table>
+            <p class="remarque">Le compte <code>api-admin</code> et son mot de passe doivent être les mêmes que dans <code>api/.env</code> du serveur (<code>SSH_UTILISATEUR</code>, <code>SSH_MOT_DE_PASSE</code>), sauf pour un switch ajouté depuis la page avec son propre compte.</p>
+
+            <h3>Étape 1 · Repartir d'un switch vierge (si besoin)</h3>
+            <p>Seulement pour un switch qui a déjà servi. Ces commandes effacent toute sa configuration et ses VLAN.</p>
+            <pre class="ios"><code>enable
+erase startup-config
+delete flash:vlan.dat
+reload</code></pre>
+            <p>Répondre <code>no</code> à « System configuration has been modified. Save? » puis Entrée pour confirmer. Au redémarrage, répondre <code>no</code> à « Would you like to enter the initial configuration dialog? ».</p>
+
+            <h3>Étape 2 · Nom, mots de passe, compte WebConfig</h3>
+            <pre class="ios"><code>enable
+configure terminal
+hostname <span class="a-remplacer">SW1</span>
+ip domain-name webconfig.local
+no ip domain-lookup
+service password-encryption
+enable secret <span class="a-remplacer">MOT_DE_PASSE_ENABLE</span>
+banner motd # Acces reserve - switch gere par WebConfig #
+username api-admin privilege 15 secret <span class="a-remplacer">MOT_DE_PASSE_API</span></code></pre>
+            <p><code>privilege 15</code> est obligatoire : WebConfig doit arriver directement au prompt <code>SW1#</code>.</p>
+
+            <h3>Étape 3 · VLAN de gestion 99 et adresse IP</h3>
+            <pre class="ios"><code>vlan 99
+ name MGMT
+ exit
+interface vlan 99
+ description Management WebConfig
+ ip address <span class="a-remplacer">172.20.220.11</span> 255.255.0.0
+ no shutdown
+ exit
+interface vlan 1
+ no ip address
+ shutdown
+ exit
+ip default-gateway 172.20.1.1</code></pre>
+
+            <h3>Étape 4 · Port vers le serveur et uplink</h3>
+            <p><code>Fa0/24</code> relie le switch au réseau du serveur WebConfig (prise murale ou switch de la salle). Il doit être en accès VLAN 99, sinon le serveur ne joint pas le switch.</p>
+            <pre class="ios"><code>interface FastEthernet0/24
+ description Vers serveur WebConfig
+ switchport mode access
+ switchport access vlan 99
+ spanning-tree portfast
+ no shutdown
+ exit</code></pre>
+            <p>Seulement s'il y a plusieurs switchs reliés entre eux :</p>
+            <pre class="ios"><code>interface GigabitEthernet0/1
+ description Uplink vers autre switch
+ switchport mode trunk
+ switchport trunk native vlan 99
+ no shutdown
+ exit</code></pre>
+
+            <h3>Étape 5 · SSH</h3>
+            <p>Le nom et le domaine (étape 2) doivent être faits avant. <code>show version</code> doit montrer une image <code>k9</code> (par exemple <code>c2960-lanbasek9-mz</code>), sinon la commande <code>crypto</code> n'existe pas : voir l'étape 5 bis.</p>
+            <pre class="ios"><code>crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+login block-for 120 attempts 5 within 60
+line vty 0 15
+ login local
+ transport input ssh
+ exec-timeout 10 0
+ logging synchronous
+ exit</code></pre>
+
+            <h3>Étape 5 bis · Switch sans SSH : Telnet</h3>
+            <p>À la place de l'étape 5, seulement si l'image n'est pas <code>k9</code>. Tout passe en clair sur le réseau, mot de passe compris. Dans WebConfig, ajouter ensuite ce switch avec l'onglet <strong>Telnet</strong>.</p>
+            <pre class="ios"><code>line vty 0 15
+ login local
+ transport input telnet
+ exec-timeout 10 0
+ logging synchronous
+ exit</code></pre>
+
+            <h3>Étape 6 · Console et fin</h3>
+            <pre class="ios"><code>line console 0
+ password <span class="a-remplacer">MOT_DE_PASSE_CONSOLE</span>
+ login
+ exec-timeout 10 0
+ logging synchronous
+ exit
+no ip http server
+no ip http secure-server
+end
+write memory</code></pre>
+
+            <h3>Étape 7 · Vérifier sur le switch</h3>
+            <table class="valeurs">
+              <thead><tr><th>Commande</th><th>Résultat attendu</th></tr></thead>
+              <tbody>
+                <tr><td><code>show ip ssh</code></td><td><code>SSH Enabled - version 2.0</code></td></tr>
+                <tr><td><code>show ip interface brief</code></td><td><code>Vlan99</code> en <code>up</code> / <code>up</code> avec l'IP choisie</td></tr>
+                <tr><td><code>show vlan brief</code></td><td>VLAN 99 <code>MGMT</code> avec <code>Fa0/24</code> dedans</td></tr>
+                <tr><td><code>ping 172.20.1.1</code></td><td><code>!!!!!</code> (au moins les derniers)</td></tr>
+              </tbody>
+            </table>
+            <p>Si <code>Vlan99</code> reste <code>down</code>, le câble de <code>Fa0/24</code> n'est pas branché, ou le port n'est pas dans le VLAN 99.</p>
+
+            <h3>Étape 8 · Tester depuis le serveur, puis ajouter</h3>
+            <p>Sur le serveur WebConfig :</p>
+            <pre class="shell"><code>ping <span class="a-remplacer">172.20.220.11</span>
+ssh -o KexAlgorithms=+diffie-hellman-group14-sha1 -o HostKeyAlgorithms=+ssh-rsa api-admin@<span class="a-remplacer">172.20.220.11</span></code></pre>
+            <p>On doit arriver directement au prompt <code>SW1#</code> (taper <code>exit</code> pour sortir). Ajouter ensuite le switch depuis la page (chapitre 08), ou dans le fichier <code>api/config/switchs.json</code> du serveur puis <code>sudo systemctl restart webconfig-api</code>.</p>
+          </section>
+
+          <section id="depannage" class="chapitre">
+            <h2><span class="chapitre__n">13</span>Dépannage</h2>
+            <dl class="definitions">
+              <dt>« pas de réponse en SSH », « injoignable sur le réseau »</dt><dd>Le serveur ne joint pas le switch. Vérifier le câble de <code>Fa0/24</code>, <code>show ip interface brief</code> sur le switch, et un <code>ping</code> depuis le serveur.</dd>
+              <dt>« authentification refusée »</dt><dd>Utilisateur ou mot de passe faux. Vérifier <code>username api-admin</code> sur le switch et <code>api/.env</code> sur le serveur. Après 5 essais ratés, le switch bloque les connexions 2 minutes (<code>login block-for</code>).</dd>
+              <dt>« le compte doit avoir privilege 15 »</dt><dd>Le compte arrive en mode <code>&gt;</code>. Refaire <code>username api-admin privilege 15 secret …</code>.</dd>
+              <dt>« refuse la connexion Telnet »</dt><dd>Les lignes VTY n'acceptent pas Telnet : <code>transport input telnet</code> (étape 5 bis).</dd>
+              <dt>« no matching key exchange method » (ssh à la main)</dt><dd>Le switch ne propose que d'anciens algorithmes. Utiliser la commande <code>ssh -o KexAlgorithms=…</code> de l'étape 8. WebConfig les accepte déjà.</dd>
+              <dt>La page ne s'ouvre pas</dt><dd>Sur le serveur : <code>systemctl status webconfig-api webconfig-web</code> et <code>journalctl -u webconfig-web -n 50</code>.</dd>
+              <dt>« Serveur API injoignable »</dt><dd>Le service API est arrêté : <code>sudo systemctl restart webconfig-api</code> puis <code>journalctl -u webconfig-api -n 50</code>.</dd>
+              <dt>Avertissement de certificat dans le navigateur</dt><dd>Normal avec le certificat créé par l'installeur (il n'est signé par aucune autorité). Vérifier l'empreinte affichée à la fin de l'installation, puis accepter le certificat une fois.</dd>
+            </dl>
+          </section>
+
+          <section id="securite" class="chapitre">
+            <h2><span class="chapitre__n">14</span>Comptes et sécurité</h2>
+            <h3>Mon compte</h3>
+            <p>Le bouton avec son identifiant, en haut à droite, ouvre la fenêtre du compte : changer son mot de passe (10 caractères minimum, l'ancien est demandé) et se déconnecter. Après un changement de mot de passe, les autres appareils connectés avec ce compte sont déconnectés.</p>
+            <p>La session se ferme après 30 minutes sans activité, et au plus tard 8 heures après la connexion. Après 5 essais ratés, l'identifiant et l'adresse du poste sont bloqués 15 minutes.</p>
+            <h3>Gérer les comptes <span class="reserve reserve--texte">admin</span></h3>
+            <p>Dans la même fenêtre, l'admin voit les comptes du site : en créer un (identifiant, mot de passe, rôle), donner un nouveau mot de passe à quelqu'un qui l'a oublié, ou supprimer un compte (bouton à maintenir). Son propre compte et le dernier admin ne peuvent pas être supprimés.</p>
+            <p>Sur le serveur, les mêmes opérations existent en ligne de commande, par exemple si le mot de passe admin est perdu :</p>
+            <pre class="shell"><code>cd ~/WebConfig/web
+npm run compte -- lister
+npm run compte -- mot-de-passe admin
+npm run compte -- ajouter <span class="a-remplacer">prenom.nom</span> utilisateur</code></pre>
+            <h3>Ce qui protège le site</h3>
+            <ul>
+              <li>Les mots de passe des comptes ne sont pas enregistrés : seulement leur empreinte (scrypt, avec un sel par compte).</li>
+              <li>Le cookie de session est illisible par la page et n'est jamais envoyé par un autre site ; une requête qui vient d'un autre site est refusée.</li>
+              <li>Le site est servi en HTTPS : les mots de passe des switchs ajoutés ne passent pas en clair entre le navigateur et le serveur.</li>
+              <li>Les mots de passe des switchs restent sur le serveur, dans des fichiers lisibles par le seul service WebConfig. Ils ne sont jamais renvoyés à la page.</li>
+              <li>Le serveur API n'écoute que sur la machine elle-même : on ne passe que par le site.</li>
+              <li>Toute commande envoyée au switch est vérifiée : pas de retour à la ligne caché, pas de commande dangereuse, pas de modification des ports et VLAN protégés.</li>
+              <li>Penser à <strong>write memory</strong> et à garder une copie de la configuration des switchs.</li>
+            </ul>
+          </section>
+        </article>
+      </div>
+    </main>
+
+    <div class="rail rail--droite" aria-hidden="true"></div>
+  </div>
+</body>
+</html>

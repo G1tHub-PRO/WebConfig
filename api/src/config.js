@@ -70,7 +70,7 @@ export function lireConfig(env = process.env) {
   }
 
   return {
-    hote: env.HOTE_ECOUTE ?? '0.0.0.0',
+    hote: env.HOTE_ECOUTE ?? '127.0.0.1',
     port: Number(env.PORT ?? 3000),
     cleApi, // null = clé d'API désactivée
     ssh: {

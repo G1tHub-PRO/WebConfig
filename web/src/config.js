@@ -23,5 +23,10 @@ export function lireConfig(env = process.env) {
     delaiApiMs: Number(env.API_DELAI_MS ?? 60000),
     // Couleurs des VLAN choisies dans l'interface (fichier créé au 1er choix)
     fichierPreferences: env.FICHIER_PREFERENCES ?? fileURLToPath(new URL('../data/preferences.json', import.meta.url)),
+    // Comptes de connexion (créés par l'installeur ou par : npm run compte)
+    fichierComptes: env.FICHIER_COMPTES ?? fileURLToPath(new URL('../data/comptes.json', import.meta.url)),
+    // Session : déconnexion après N minutes sans activité, et au plus tard après N heures
+    sessionInactiviteMs: Number(env.SESSION_INACTIVITE_MIN ?? 30) * 60_000,
+    sessionMaxMs: Number(env.SESSION_MAX_HEURES ?? 8) * 3600_000,
   };
 }

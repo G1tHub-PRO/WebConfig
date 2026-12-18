@@ -52,6 +52,8 @@
             <label title="Comme l'appareil"><input type="radio" name="theme" value="systeme">Système</label>
           </fieldset>
           <button type="button" class="bouton bouton--petit" id="bouton-disposition" aria-pressed="false">Disposition</button>
+          <a class="bouton bouton--petit" href="doc.html" title="Documentation et préparation d'un switch">Doc</a>
+          <button type="button" class="bouton bouton--petit bouton--compte" id="bouton-compte" aria-haspopup="dialog">compte</button>
           <button type="button" class="bouton bouton--petit bouton--rond" id="bouton-aide" title="Aide (F1)" aria-label="Aide : tuto pas à pas (F1)">?</button>
           <div class="vis" aria-hidden="true"></div>
         </div>
@@ -136,6 +138,9 @@
       </div>
     </form>
   </dialog>
+
+  <!-- Compte connecté : mot de passe, comptes du site (admin), déconnexion (rempli par compte.js) -->
+  <dialog class="compte" id="compte" aria-label="Compte"></dialog>
 
   <!-- Ajouter un switch : l'API vérifie la connexion (SSH ou Telnet) avant de l'enregistrer -->
   <dialog class="ajout" id="ajout" aria-labelledby="ajout-titre">

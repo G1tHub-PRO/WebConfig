@@ -22,6 +22,11 @@ async function appeler(methode, chemin, corps) {
     throw new ErreurApi('Serveur web injoignable', 0);
   }
   const json = await reponse.json().catch(() => ({}));
+  // Session expirée (30 min sans activité, 8 h au plus) : retour à la page de connexion
+  if (reponse.status === 401 && json.connexion) {
+    location.replace('connexion.html');
+    throw new ErreurApi('Session expirée : reconnexion nécessaire', 401);
+  }
   if (!reponse.ok) {
     throw new ErreurApi(json.erreur ?? `Erreur ${reponse.status}`, reponse.status, json.details);
   }

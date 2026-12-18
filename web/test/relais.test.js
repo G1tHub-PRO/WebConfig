@@ -4,17 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { creerApp } from '../src/app.js';
 import { lireConfig } from '../src/config.js';
-
-/** Démarre l'app sur un port libre et renvoie son URL. */
-function demarrer(config, faireFetch) {
-  return new Promise((ok) => {
-    const serveur = creerApp(config, faireFetch).listen(0, '127.0.0.1', () => {
-      ok({ serveur, url: `http://127.0.0.1:${serveur.address().port}` });
-    });
-  });
-}
+import { demarrer } from './aide.js';
 
 describe('serveur web', () => {
   const appels = [];
@@ -28,17 +19,17 @@ describe('serveur web', () => {
   before(async () => {
     web = await demarrer(lireConfig({ API_URL: 'http://api.test:3000/', API_KEY: 'cle-secrete-de-test-123' }), fauxFetch);
   });
-  after(() => web.serveur.close());
+  after(() => web.fermer());
 
   it("sert la page d'accueil avec une CSP", async () => {
-    const r = await fetch(`${web.url}/`);
+    const r = await web.f(`${web.url}/`);
     assert.equal(r.status, 200);
     assert.match(await r.text(), /WebConfig/);
     assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
   });
 
   it("relaie un GET vers l'API avec la query et la clé", async () => {
-    const r = await fetch(`${web.url}/api/switchs/SW1/ports?interface=Fa0/5`);
+    const r = await web.f(`${web.url}/api/switchs/SW1/ports?interface=Fa0/5`);
     assert.equal(r.status, 200);
     const appel = appels.at(-1);
     assert.equal(appel.url, 'http://api.test:3000/api/switchs/SW1/ports?interface=Fa0/5');
@@ -47,7 +38,7 @@ describe('serveur web', () => {
 
   it('relaie un PATCH avec son corps JSON', async () => {
     const corps = { interface: 'Fa0/5', mode: 'access', vlan: 10 };
-    await fetch(`${web.url}/api/switchs/SW1/interfaces`, {
+    await web.f(`${web.url}/api/switchs/SW1/interfaces`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(corps),
@@ -58,7 +49,7 @@ describe('serveur web', () => {
   });
 
   it("renvoie le code d'erreur de l'API tel quel", async () => {
-    const r = await fetch(`${web.url}/api/switchs/SW9/infos`);
+    const r = await web.f(`${web.url}/api/switchs/SW9/infos`);
     assert.equal(r.status, 404);
   });
 
@@ -69,7 +60,7 @@ describe('serveur web', () => {
       ['GET', '/api/switchs/SW1/../../etc'],
       ['POST', '/api/switchs/SW1/infos'],
     ]) {
-      const r = await fetch(`${web.url}${chemin}`, { method: methode });
+      const r = await web.f(`${web.url}${chemin}`, { method: methode });
       assert.equal(r.status, 404, `${methode} ${chemin}`);
     }
     assert.equal(appels.length, avant);
@@ -79,10 +70,10 @@ describe('serveur web', () => {
     const autre = await demarrer(lireConfig({ API_URL: 'http://api.test:3000' }), async () => {
       throw new TypeError('fetch failed');
     });
-    const r = await fetch(`${autre.url}/api/switchs`);
+    const r = await autre.f(`${autre.url}/api/switchs`);
     assert.equal(r.status, 502);
     assert.match((await r.json()).erreur, /injoignable/);
-    autre.serveur.close();
+    await autre.fermer();
   });
 });
 
@@ -113,17 +104,15 @@ describe('relais du flux des débits', () => {
       });
       return new Response(flux, { headers: { 'Content-Type': 'text/event-stream' } });
     };
-    const serveur = await new Promise((ok) => {
-      const s = creerApp(lireConfig({}), fauxFetch).listen(0, '127.0.0.1', () => ok(s));
-    });
+    const web = await demarrer(lireConfig({}), fauxFetch);
     const controle = new AbortController();
-    const reponse = await fetch(`http://127.0.0.1:${serveur.address().port}/api/switchs/SW1/debits`, { signal: controle.signal });
+    const reponse = await web.f(`${web.url}/api/switchs/SW1/debits`, { signal: controle.signal });
     assert.equal(reponse.headers.get('content-type'), 'text/event-stream; charset=utf-8');
     const { value } = await reponse.body.getReader().read();
     assert.match(new TextDecoder().decode(value), /event: debits/);
     controle.abort();
     await new Promise((r) => setTimeout(r, 100));
     assert.ok(coupe, "la connexion vers l'API doit être coupée");
-    serveur.close();
+    await web.fermer();
   });
 });

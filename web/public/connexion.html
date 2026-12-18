@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="sombre">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebConfig · connexion</title>
+  <script src="js/theme-initial.js"></script>
+  <link rel="stylesheet" href="css/baie.css">
+  <link rel="stylesheet" href="css/connexion.css">
+  <script type="module" src="js/connexion.js"></script>
+</head>
+<body>
+  <!--
+    Page de connexion : comme la connexion à un switch par le câble console.
+    Le switch demande "Username:" puis "Password:", et répond "% Login invalid" en cas d'erreur.
+  -->
+  <div class="baie">
+    <div class="rail rail--gauche" aria-hidden="true"></div>
+    <main class="interieur connexion">
+      <header class="obturateur">
+        <div class="obturateur__titre">
+          <div class="vis" aria-hidden="true"></div>
+          <h1 class="titre">WebConfig</h1>
+          <p class="sous-titre">connexion</p>
+        </div>
+        <div class="reglages-page"><div class="vis" aria-hidden="true"></div></div>
+      </header>
+
+      <div class="terminal">
+        <p class="terminal__barre"><span>console · 9600 8N1</span><span class="terminal__led" aria-hidden="true"></span></p>
+        <form class="terminal__ecran" id="form-connexion" autocomplete="on">
+          <p class="terminal__texte" aria-hidden="true">WebConfig · baie 172.20.220.x</p>
+          <p class="terminal__texte">User Access Verification</p>
+          <label class="terminal__ligne">
+            <span>Username:</span>
+            <input name="nom" required maxlength="32" autocomplete="username" autocapitalize="off" spellcheck="false" autofocus>
+          </label>
+          <label class="terminal__ligne">
+            <span>Password:</span>
+            <input name="motDePasse" type="password" required maxlength="128" autocomplete="current-password">
+          </label>
+          <p class="terminal__erreur" id="connexion-message" role="alert"></p>
+          <button type="submit" class="bouton bouton--fort terminal__bouton" id="connexion-bouton">Se connecter</button>
+        </form>
+        <p class="terminal__aide">Compte oublié ou bloqué : demander à l'admin du site. Après 5 essais ratés, l'identifiant est bloqué 15 minutes.</p>
+      </div>
+    </main>
+    <div class="rail rail--droite" aria-hidden="true"></div>
+  </div>
+</body>
+</html>

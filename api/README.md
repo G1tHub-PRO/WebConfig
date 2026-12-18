@@ -6,7 +6,7 @@ Il est appelé par le serveur web, jamais directement par le navigateur.
 
 ## Installation
 
-Guide pas à pas sur Linux (Debian/Ubuntu) : [docs/installation-linux.md](../docs/installation-linux.md).
+Sur le serveur : `./install.sh` à la racine du projet, voir [docs/installation.md](../docs/installation.md).
 
 En résumé, avec Node.js 20 ou plus récent :
 
@@ -41,7 +41,7 @@ npm test
 
 ## Routes
 
-Pas d'authentification par défaut. Si `API_KEY` est remplie dans le `.env`, toutes les routes (sauf `/api/sante`) demandent l'en-tête `X-API-Key: <API_KEY>`.
+Si `API_KEY` est remplie dans le `.env` (l'installeur la génère), toutes les routes (sauf `/api/sante`) demandent l'en-tête `X-API-Key: <API_KEY>`. Les exemples `curl` ci-dessous sont pour le développement : en production l'API n'écoute que sur `127.0.0.1` et seul le site l'appelle.
 `:nom` est le nom du switch dans `config/switchs.json` (ex. `SW1`).
 
 | Méthode | Route | Rôle | Commandes IOS |
@@ -142,7 +142,7 @@ Réponse de `/ports` (un élément par port) :
 
 - **Pas d'injection de commandes IOS** : chaque valeur est vérifiée par une liste blanche ([`src/validation.js`](src/validation.js)) avant d'être mise dans une commande. Retours à la ligne, `?`, `;`, ports inexistants, VLAN hors limites et champs inconnus sont refusés.
 - **Ports et VLAN protégés** (`INTERFACES_PROTEGEES`, `VLAN_PROTEGES` dans `.env`) : par défaut Fa0/24 (lien vers le serveur API), Gi0/1 (uplink) et les VLAN 1 et 99 (management). L'API ne peut donc pas couper son propre accès.
-- **Clé d'API facultative** : désactivée par défaut. Sans clé, toute machine du réseau qui joint le serveur API peut configurer les switchs. Pour la réactiver, remplir `API_KEY` dans le `.env`.
+- **Écoute locale et clé d'API** : l'API écoute sur `127.0.0.1` par défaut (`HOTE_ECOUTE`) et l'installeur génère `API_KEY`, la même que dans `web/.env`. Seul le serveur web, sur la même machine, peut donc l'appeler.
 - **Console filtrée** ([`src/cisco/filtre.js`](src/cisco/filtre.js)) : en mode exec, seules `show`, `ping`, `traceroute` et `configure terminal` passent. En config, tout passe sauf une liste de commandes dangereuses : `reload`, `erase`, `delete`, `copy`, `write`, `boot`, `username`, `enable`, `line`, `crypto`, `aaa`, `alias`, `vtp`, `ip ssh`… Les abréviations IOS sont reconnues (`rel` = `reload`). Les ports et VLAN protégés restent intouchables (`interface`, `interface range`, `vlan`, `switchport access vlan`). Si une seule ligne est refusée, **rien** n'est envoyé. La même vérification s'applique à l'édition de la running-config.
 - **Switchs ajoutés depuis le web** : leurs identifiants SSH sont gardés dans `data/switchs-ajoutes.json` (ignoré par git, créé avec les droits `600` : lisible par le seul compte du service). Le mot de passe n'est jamais renvoyé par l'API. Il est en clair dans ce fichier : protéger le serveur API en conséquence.
 - **Une seule session à la fois par switch** ([`src/ssh/file-attente.js`](src/ssh/file-attente.js)) pour éviter deux `configure terminal` simultanés.

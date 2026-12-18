@@ -57,7 +57,7 @@ Réseau `172.20.0.0/16` (masque `255.255.0.0`), passerelle `172.20.1.1`. Seule l
 
 ## API
 
-`:nom` est le nom du switch (`SW1`, `SW2`…). Pas de clé d'API par défaut (facultative, voir [api/README.md](api/README.md)).
+`:nom` est le nom du switch (`SW1`, `SW2`…). En production, l'API n'écoute que sur `127.0.0.1` et demande la clé `X-API-Key` générée par l'installeur (voir [api/README.md](api/README.md)).
 
 | API | Route | Commandes IOS utilisées |
 |---|---|---|
@@ -101,10 +101,9 @@ Se connecter en console (9600 bauds) et coller le bloc de [`config/switch-cisco-
 
 ### 2. Lancer le serveur API
 
-Guide complet pour un serveur Debian/Ubuntu : **[docs/installation-linux.md](docs/installation-linux.md)**.
-Sur le serveur LAMP, `./install.sh` installe l'API et le serveur web d'un coup (Apache doit déjà être là ; la page s'ouvre sur `http://172.20.220.10/webconfig/`).
+**Mise en production : [docs/installation.md](docs/installation.md).** Sur le serveur LAMP, `./install.sh` installe l'API et le site d'un coup, crée le compte admin et le certificat HTTPS ; la page s'ouvre sur `https://172.20.220.10/webconfig/`.
 
-En résumé, avec Node.js 20 ou plus récent :
+Pour développer, avec Node.js 20 ou plus récent :
 
 ```bash
 cd api
@@ -138,12 +137,15 @@ cp .env.example .env
 npm start              # http://127.0.0.1:8080
 ```
 
-Mode d'emploi : [web/README.md](web/README.md). Installation sur le serveur, derrière Apache : [docs/installation-web.md](docs/installation-web.md).
+Mode d'emploi : [web/README.md](web/README.md), et la documentation complète dans le site (bouton **Doc**). En développement, créer d'abord un compte : `npm run compte -- ajouter admin admin`. Installation sur le serveur : [docs/installation.md](docs/installation.md).
 
 ## Sécurité
 
 - **Mots de passe** : uniquement dans `api/.env`, qui est ignoré par Git. Ne jamais commiter de vrai mot de passe, ni dans le `.env` ni dans la config des switchs.
-- **Clé d'API** : désactivée par défaut, donc toute machine qui joint le serveur API peut l'utiliser. On peut la réactiver en remplissant `API_KEY` dans `api/.env` (en-tête `X-API-Key`).
+- **Connexion au site** : obligatoire. Compte **admin** (tout, y compris la gestion des comptes) et comptes **utilisateur** (régler les ports et `write memory`, sans console, édition de config, VLAN, boucles ni ajout de switch). Les droits sont vérifiés par le serveur.
+- **HTTPS** : l'installeur crée un certificat et Apache redirige `http://` vers `https://`.
+- **Clé d'API** : l'API n'écoute que sur `127.0.0.1` et l'installeur génère une clé partagée avec le site.
+- **Rapport du test de sécurité** (failles trouvées, corrigées, risques restants) : [docs/securite.md](docs/securite.md).
 - **Accès SSH aux switchs** : pas de filtrage par IP, n'importe quel PC du réseau peut se connecter en SSH avec le compte `api-admin`. La sécurité repose donc sur un **mot de passe fort** pour `api-admin` et sur le blocage après 5 essais ratés (`login block-for 120 attempts 5 within 60`).
 - **Pas d'injection de commandes** : toutes les valeurs reçues sont vérifiées avant d'être envoyées au switch.
 - **Ports et VLAN protégés** : l'API refuse de toucher à `Fa0/24` (lien vers le serveur API), `Gi0/1` (uplink) et aux VLAN 1 et 99 (management), pour ne pas couper son propre accès.
@@ -154,11 +156,12 @@ Mode d'emploi : [web/README.md](web/README.md). Installation sur le serveur, der
 |---|---|
 | [`api/`](api/) | Serveur API Node.js, simulateur de switch et tests |
 | [`config/`](config/) | Configuration de base à coller sur les switchs |
-| [`docs/installation-linux.md`](docs/installation-linux.md) | Guide d'installation du serveur API sur Linux |
+| [`install.sh`](install.sh) | Installeur (API + site + Apache HTTPS + compte admin) |
+| [`docs/installation.md`](docs/installation.md) | Guide d'installation complet |
+| [`docs/securite.md`](docs/securite.md) | Rapport du test de sécurité |
 | [`docs/diagrams/`](docs/diagrams/) | Sources des diagrammes UML (PlantUML) |
 | [`docs/images/`](docs/images/) | Diagrammes générés (PNG) |
 | [`web/`](web/) | Serveur Web Node.js (interface) et ses tests |
-| [`docs/installation-web.md`](docs/installation-web.md) | Guide d'installation du serveur web (Apache en reverse proxy) |
 
 ## Modifier les diagrammes
 
