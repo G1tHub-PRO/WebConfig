@@ -78,9 +78,9 @@ function placer() {
   const { cible } = ouvert.etapes[ouvert.index];
   const r = cible.getBoundingClientRect();
   const marge = 6;
+  // La position passe par transform (composée par la carte graphique, l'animation reste fluide)
   Object.assign(ouvert.cadre.style, {
-    left: `${r.left - marge}px`,
-    top: `${r.top - marge}px`,
+    transform: `translate(${r.left - marge}px, ${r.top - marge}px)`,
     width: `${r.width + marge * 2}px`,
     height: `${r.height + marge * 2}px`,
   });
@@ -96,8 +96,7 @@ function placer() {
   let left = r.left;
   if (r.width > vw * 0.6) left = r.left + r.width / 2 - largeur / 2;
   left = Math.min(vw - largeur - 8, Math.max(8, left));
-  bulle.style.left = `${left}px`;
-  bulle.style.top = `${top}px`;
+  bulle.style.transform = `translate(${left}px, ${top}px)`;
 }
 
 function montrer(index) {

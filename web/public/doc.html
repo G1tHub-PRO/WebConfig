@@ -3,6 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mode d’emploi de WebConfig : régler un port, créer un VLAN, sauvegarder, préparer un switch, dépanner.">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#30353a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ebecee" media="(prefers-color-scheme: light)">
+  <!-- Aperçu quand le lien est collé dans une messagerie (Discord, Teams, WhatsApp...) -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:site_name" content="WebConfig">
+  <meta property="og:title" content="WebConfig · documentation">
+  <meta property="og:description" content="Mode d’emploi de WebConfig : régler un port, créer un VLAN, sauvegarder, préparer un switch, dépanner.">
+  <meta property="og:image" content="img/apercu.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="La façade d’un switch Cisco 2960 Plus dans WebConfig, avec ses câbles de couleur par VLAN">
+  <meta name="twitter:card" content="summary_large_image">
   <title>WebConfig · documentation</title>
   <script src="js/theme-initial.js"></script>
   <link rel="stylesheet" href="css/baie.css">
@@ -296,13 +311,13 @@ ssh -o KexAlgorithms=+diffie-hellman-group14-sha1 -o HostKeyAlgorithms=+ssh-rsa 
           <section id="depannage" class="chapitre">
             <h2><span class="chapitre__n">13</span>Dépannage</h2>
             <dl class="definitions">
-              <dt>« pas de réponse en SSH », « injoignable sur le réseau »</dt><dd>Le serveur ne joint pas le switch. Vérifier le câble de <code>Fa0/24</code>, <code>show ip interface brief</code> sur le switch, et un <code>ping</code> depuis le serveur.</dd>
-              <dt>« authentification refusée »</dt><dd>Utilisateur ou mot de passe faux. Vérifier <code>username api-admin</code> sur le switch et <code>api/.env</code> sur le serveur. Après 5 essais ratés, le switch bloque les connexions 2 minutes (<code>login block-for</code>).</dd>
-              <dt>« le compte doit avoir privilege 15 »</dt><dd>Le compte arrive en mode <code>&gt;</code>. Refaire <code>username api-admin privilege 15 secret …</code>.</dd>
-              <dt>« refuse la connexion Telnet »</dt><dd>Les lignes VTY n'acceptent pas Telnet : <code>transport input telnet</code> (étape 5 bis).</dd>
-              <dt>« no matching key exchange method » (ssh à la main)</dt><dd>Le switch ne propose que d'anciens algorithmes. Utiliser la commande <code>ssh -o KexAlgorithms=…</code> de l'étape 8. WebConfig les accepte déjà.</dd>
+              <dt class="guillemet-suspendu">« pas de réponse en SSH », « injoignable sur le réseau »</dt><dd>Le serveur ne joint pas le switch. Vérifier le câble de <code>Fa0/24</code>, <code>show ip interface brief</code> sur le switch, et un <code>ping</code> depuis le serveur.</dd>
+              <dt class="guillemet-suspendu">« authentification refusée »</dt><dd>Utilisateur ou mot de passe faux. Vérifier <code>username api-admin</code> sur le switch et <code>api/.env</code> sur le serveur. Après 5 essais ratés, le switch bloque les connexions 2 minutes (<code>login block-for</code>).</dd>
+              <dt class="guillemet-suspendu">« le compte doit avoir privilege 15 »</dt><dd>Le compte arrive en mode <code>&gt;</code>. Refaire <code>username api-admin privilege 15 secret …</code>.</dd>
+              <dt class="guillemet-suspendu">« refuse la connexion Telnet »</dt><dd>Les lignes VTY n'acceptent pas Telnet : <code>transport input telnet</code> (étape 5 bis).</dd>
+              <dt class="guillemet-suspendu">« no matching key exchange method » (ssh à la main)</dt><dd>Le switch ne propose que d'anciens algorithmes. Utiliser la commande <code>ssh -o KexAlgorithms=…</code> de l'étape 8. WebConfig les accepte déjà.</dd>
               <dt>La page ne s'ouvre pas</dt><dd>WebConfig est peut-être arrêté. Sur le serveur, dans le dossier du projet : <code>./webconfig.sh etat</code>, puis <code>./webconfig.sh demarrer</code> (chapitre 15). Si ça ne suffit pas : <code>./webconfig.sh journal</code>.</dd>
-              <dt>« Serveur API injoignable »</dt><dd>Le service API est arrêté : <code>./webconfig.sh redemarrer</code> puis <code>./webconfig.sh journal</code>.</dd>
+              <dt class="guillemet-suspendu">« Serveur API injoignable »</dt><dd>Le service API est arrêté : <code>./webconfig.sh redemarrer</code> puis <code>./webconfig.sh journal</code>.</dd>
               <dt>Avertissement de certificat dans le navigateur</dt><dd>Normal avec le certificat créé par l'installeur (il n'est signé par aucune autorité). Vérifier l'empreinte affichée à la fin de l'installation, puis accepter le certificat une fois.</dd>
             </dl>
           </section>

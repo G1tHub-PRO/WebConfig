@@ -134,7 +134,7 @@
   font-size: .82em;
 }
 .doc :not(pre) > code {
-  overflow-wrap: normal;
+  overflow-wrap: break-word; /* une longue adresse passe à la ligne plutôt que de sortir de l'écran */
   padding: 1px 4px;
   background: var(--champ);
   border: 1px solid var(--trait-doux);
@@ -156,7 +156,7 @@
 
 .definitions {
   display: grid;
-  grid-template-columns: minmax(9rem, max-content) 1fr;
+  grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr);
   gap: 6px 16px;
   margin: 0 0 12px;
 }
@@ -190,11 +190,11 @@
   margin: 8px 0 14px;
   padding: 14px 16px;
   overflow-x: auto;
-  background: #0a0c0d;
+  background: #0a0b0d;
   border: 1px solid #000;
   border-left: 4px solid var(--console-bleu);
   border-radius: 2px;
-  color: #cfd6cf;
+  color: #cfd2d6;
   font-size: .95rem;
   line-height: 1.5;
 }
@@ -220,15 +220,20 @@
   font-size: .65rem;
   cursor: pointer;
 }
-.copier:hover { color: #f4f5f6; border-color: #5b6168; }
+.copier:hover { color: #f4f5f6; border-color: #5b6268; }
 .copier[data-fait] { color: var(--led-verte); border-color: var(--led-verte); }
 
 @media (max-width: 860px) {
-  .doc { grid-template-columns: 1fr; }
+  .doc { grid-template-columns: minmax(0, 1fr); }
   .brassage { position: static; }
-  .brassage__ports { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
-  .definitions { grid-template-columns: 1fr; }
+  .brassage__ports { grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); }
+  .definitions { grid-template-columns: minmax(0, 1fr); }
   .definitions dd { margin-bottom: 6px; }
+}
+@media (max-width: 480px) {
+  .valeurs { font-size: .88rem; }
+  .valeurs th, .valeurs td { padding: 5px 4px; }
+  .doc .valeurs code { white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* thème clair : la plaque devient claire, le panneau et le terminal restent noirs (matériel) */
@@ -241,10 +246,14 @@
   padding: 1px 7px;
   border-radius: 2px;
   background: var(--attention);
-  color: #111;
+  color: #101112;
   font-family: var(--mono);
   font-size: .62rem;
   letter-spacing: .04em;
   text-transform: none;
 }
-.reserve--texte { margin-left: 0; vertical-align: .1em; }
+/* dans une phrase : le fond dépasse du mot sans pousser les lettres voisines */
+.reserve--texte { margin-inline: -.3em; vertical-align: .1em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+
+/* Guillemet ouvrant suspendu : le texte reste aligné sur la marge, le « déborde à gauche */
+.guillemet-suspendu { text-indent: -.66em; }
