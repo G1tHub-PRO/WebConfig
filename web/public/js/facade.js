@@ -240,7 +240,7 @@ export function mettreAJour(unite, etat) {
   // Pas encore de ports dessinés : on dit pourquoi
   const attente = unite.querySelector('.facade__attente');
   if (attente) attente.textContent = occupe ? 'lecture des ports…' : enErreur ? 'pas de réponse en SSH' : 'lecture des ports…';
-  texteEtat.textContent = occupe ? ' · lecture en SSH…' : enErreur ? ` · ${enErreur}` : '';
+  texteEtat.textContent = occupe ? ' · lecture en SSH…' : enErreur ? ` · échec SSH : ${enErreur}` : '';
 
   dessinerCordons(unite, ports);
 }
@@ -271,6 +271,7 @@ export function dessinerCordons(unite, ports) {
     relies.push({
       port,
       haut: bouton.classList.contains('port--haut'),
+      trouve: bouton.classList.contains('port--trouve'),
       x: trou.left - boite.left + trou.width / 2,
       y: trou.top - boite.top + trou.height / 2,
       largeur: trou.width,
@@ -310,7 +311,7 @@ function cordon(c, yCouloir, xBord, haut) {
     `L ${xBord} ${yCouloir}`,
   ].join(' ');
 
-  const groupe = svg('g', { class: 'cordon', 'data-cordon': c.port.port });
+  const groupe = svg('g', { class: c.trouve ? 'cordon cordon--trouve' : 'cordon', 'data-cordon': c.port.port });
   groupe.append(
     svg('path', { d, class: 'cordon__ombre' }),
     svg('path', { d, class: 'cordon__gaine', stroke: couleur }),

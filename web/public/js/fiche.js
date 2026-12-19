@@ -148,7 +148,13 @@ function blocDebit(p, sens) {
   return el(
     'div',
     { class: 'debit', 'data-port': p.port, 'data-sens': sens, 'data-bw': p.bandePassanteKbps ?? '' },
-    el('p', { class: 'debit__sens' }, entree ? 'entrant' : 'sortant', el('span', { class: 'debit__direct' }, 'direct')),
+    el('p', { class: 'debit__sens' }, entree ? 'entrant' : 'sortant', el(
+      'span',
+      { class: 'debit__direct' },
+      // l'état se lit en mots, pas seulement à la couleur de la LED
+      el('span', { class: 'debit__direct-actif' }, 'direct'),
+      el('span', { class: 'debit__direct-pause' }, 'en pause : reconnexion…'),
+    )),
     el('p', { class: 'debit__valeur' }, debit(bps)),
     // Réglette 0-100 % : graduée tous les 10 %
     el('div', { class: 'reglette', role: 'img', 'aria-label': `utilisation ${pct ?? 0} %` },

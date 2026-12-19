@@ -3,11 +3,11 @@
    à un switch par le câble console bleu.
    ===================================================================== */
 
-.connexion { min-height: 100vh; }
+.connexion { min-height: 100svh; }
 
 .terminal {
   width: min(560px, calc(100% - 28px));
-  margin: clamp(30px, 12vh, 120px) auto 40px;
+  margin: clamp(30px, 12svh, 120px) auto 40px;
 }
 .terminal__barre {
   display: flex;
@@ -31,15 +31,15 @@
   display: grid;
   gap: 10px;
   padding: 22px 22px 24px;
-  background: #0a0c0d;
+  background: #0a0b0d;
   border: 1px solid #000;
   border-top: 0;
   box-shadow: 0 10px 30px var(--ombre);
   font-family: var(--mono);
-  color: #cfd6cf;
+  color: #cfd2d6;
 }
 .terminal__texte { margin: 0 0 4px; font-size: .85rem; }
-.terminal__texte[aria-hidden] { color: #6f777e; }
+.terminal__texte[aria-hidden] { color: #6f767e; }
 .terminal__ligne {
   display: grid;
   grid-template-columns: 7.5em 1fr;
@@ -57,7 +57,8 @@
   font-size: .95rem;
   caret-color: var(--led-verte);
 }
-.terminal__ligne input:focus { outline: none; border-bottom-color: var(--led-verte); }
+.terminal__ligne input:focus { border-bottom-color: var(--led-verte); }
+.terminal__ligne input:focus-visible { outline: 2px solid var(--ruban); outline-offset: 2px; }
 .terminal__erreur {
   min-height: 1.3em;
   margin: 4px 0 0;

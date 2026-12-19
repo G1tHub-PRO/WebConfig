@@ -55,6 +55,7 @@ export function brancherRecherche({ switchs, choisir }) {
         const port = ports?.get(bouton.dataset.port);
         const ok = Boolean(port && correspond(port, recherche));
         bouton.classList.toggle('port--trouve', ok);
+        unite.querySelector(`.cordon[data-cordon="${CSS.escape(bouton.dataset.port)}"]`)?.classList.toggle('cordon--trouve', ok);
         if (ok) trouves.push([nom, port.port]);
       }
     }
